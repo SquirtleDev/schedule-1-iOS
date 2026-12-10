@@ -1,0 +1,49 @@
+name: iOS build probe
+
+on:
+  push:
+    branches:
+      - codex/ios-build-probe
+    paths:
+      - .github/workflows/ios-build-probe.yml
+      - ios-probe/**
+  workflow_dispatch:
+    inputs:
+      signed:
+        description: Export an Ad Hoc IPA for registered iPhones
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile unsigned iPhone app
+        if: ${{ github.event_name == 'push' || !inputs.signed }}
+        run: |
+          xcodebuild -version
+          xcodebuild -project ios-probe/Probe.xcodeproj -target Probe \
+            -configuration Release -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            "CONFIGURATION_BUILD_DIR=$RUNNER_TEMP/unsigned" build
+          xcrun lipo -verify_arch arm64 "$RUNNER_TEMP/unsigned/Probe.app/Probe"
+          xcrun vtool -show-build "$RUNNER_TEMP/unsigned/Probe.app/Probe"
+      - name: Archive, export, and verify signed IPA
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.signed }}
+        env:
+          PROBE_SIGNING_P12: ${{ secrets.PROBE_SIGNING_P12 }}
+          PROBE_SIGNING_PASSWORD: ${{ secrets.PROBE_SIGNING_PASSWORD }}
+          PROBE_AD_HOC_PROFILE: ${{ secrets.PROBE_AD_HOC_PROFILE }}
+        run: bash ios-probe/export-ad-hoc.sh
+      - name: Upload verified IPA
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.signed }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-probe-ad-hoc
+          path: ${{ runner.temp }}/probe-export/*.ipa
+          if-no-files-found: error
+          retention-days: 7
