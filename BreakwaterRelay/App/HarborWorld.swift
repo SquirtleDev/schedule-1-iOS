@@ -113,8 +113,8 @@ final class HarborDriver: NSObject {
 
     private func placeCamera() {
         if session.panel == .title {
-            harbor.camera.position = SCNVector3(11.0, 2.35, 24.1)
-            harbor.camera.eulerAngles = SCNVector3(-0.05, 0.40, 0)
+            harbor.camera.position = SCNVector3(3.5, 2.35, 22.2)
+            harbor.camera.eulerAngles = SCNVector3(-0.045, 0.26, 0)
             return
         }
         harbor.camera.position = SCNVector3(session.x, 1.7, session.z)
@@ -648,17 +648,33 @@ final class HarborScene {
         for i in 0..<3 {
             box(55.24, 1.8, Float(i) * 1.065 - 0.87, 0.02, 1.14, 0.99, steelBlue, glow: true)
         }
+        box(55.93, 0.55, 0.2, 1.47, 0.17, 3.05, dark, bevel: 0.04)
+        box(55.93, 1.22, 0.2, 1.47, 0.15, 3.05, floor, bevel: 0.04)
+        for z in [-1.07 as Float, 1.47] {
+            box(56.59, 0.62, z, 0.087, 1.25, 0.089, dark)
+        }
+        for i in 0..<5 {
+            let z = Float(i) * 0.54 - 0.88
+            box(55.94, 0.74, z, 1.03, 0.29, 0.42, i % 2 == 0 ? steelBlue : rust, bevel: 0.04)
+            box(56.48, 0.76, z, 0.019, 0.10, 0.22, dark, bevel: 0.01)
+            cylinder(55.78, 1.36, z, radius: 0.13, height: 0.16, color: i % 2 == 0 ? amber : steelBlue)
+        }
+        addFootprint(55.93, 0.2, 1.47, 3.05)
+        box(60, 0.019, -1.78, 5.2, 0.026, 1.77, steelBlue, bevel: 0.009)
+        for x in [57.51 as Float, 62.49] {
+            box(x, 0.035, -1.78, 0.11, 0.009, 1.70, amber)
+        }
         box(60, 1.08, 6.17, 1.37, 2.16, 0.09, rust, bevel: 0.06)
         sign("STREET EXIT", at: SCNVector3(60, 2.41, 6.10), yaw: .pi, width: 1.32, color: amber)
         sign("REPAIR • TEST • DISPATCH", at: SCNVector3(60, 2.68, -5.14), yaw: 0, width: 4.04, color: jade)
-        for (z, tint) in [(-2.2 as Float, violet), (2.1, ice)] {
+        for (z, tint) in [(-2.2 as Float, violet), (2.1, UIColor(red: 0.91, green: 0.79, blue: 0.62, alpha: 1))] {
             box(60, 3.14, z, 3.7, 0.045, 0.10, tint, glow: true)
             let point = SCNNode()
             point.position = SCNVector3(60, 2.96, z)
             point.light = SCNLight()
             point.light?.type = .omni
             point.light?.color = tint
-            point.light?.intensity = 660
+            point.light?.intensity = 355
             point.light?.attenuationEndDistance = 10.5
             scene.rootNode.addChildNode(point)
         }

@@ -64,7 +64,8 @@ final class PlaySession: ObservableObject {
         let yaw: Float
     }
 
-    init(defaults: UserDefaults = .standard, smoke: Bool = false, indoorSmoke: Bool = false) {
+    init(defaults: UserDefaults = .standard, smoke: Bool = false,
+         indoorSmoke: Bool = false, crewSmoke: Bool = false) {
         self.defaults = defaults
         self.smoke = smoke
         soundEnabled = defaults.object(forKey: "relay-sound") as? Bool ?? true
@@ -82,9 +83,9 @@ final class PlaySession: ObservableObject {
             yaw = save.yaw
         }
         if smoke {
-            x = indoorSmoke ? 60 : 0
-            z = indoorSmoke ? 5 : 24
-            yaw = 0
+            x = indoorSmoke ? 60 : (crewSmoke ? 10.6 : 0)
+            z = indoorSmoke ? 5 : (crewSmoke ? 8.65 : 24)
+            yaw = crewSmoke ? -.pi / 2 : 0
         }
         panel = smoke ? nil : .title
         updateNearby()

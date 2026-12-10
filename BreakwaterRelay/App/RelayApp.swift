@@ -8,7 +8,9 @@ struct RelayApp: App {
     init() {
         let arguments = ProcessInfo.processInfo.arguments
         let inside = arguments.contains("--workshop-smoke")
-        _session = StateObject(wrappedValue: PlaySession(smoke: inside || arguments.contains("--scene-smoke"), indoorSmoke: inside))
+        let crew = arguments.contains("--crew-smoke")
+        _session = StateObject(wrappedValue: PlaySession(smoke: inside || crew || arguments.contains("--scene-smoke"),
+                                                       indoorSmoke: inside, crewSmoke: crew))
     }
 
     var body: some Scene {
