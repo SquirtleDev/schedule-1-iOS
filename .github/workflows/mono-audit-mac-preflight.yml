@@ -48,6 +48,20 @@ jobs:
               except (URLError, OSError):
                   print("Drive OAuth or metadata request failed at the network layer.")
           PY
+      - name: Install the exact Editor and iOS module using the supported CLI
+        run: |
+          set -euo pipefail
+          cli="$RUNNER_TEMP/unity-cli"
+          curl --fail --silent --show-error --location --retry 2 \
+            https://public-cdn.cloud.unity3d.com/hub/prod/cli/1.3.0/unity-darwin-arm64 -o "$cli"
+          printf '%s  %s\n' '478c4a4accd7724657b9912b8444f85942c160e1c4108cb0b00c35ec3b1ea6ac' "$cli" | shasum -a 256 -c -
+          chmod 700 "$cli"
+          location="/Applications/Unity/Hub/Editor"
+          mkdir -p "$location"
+          "$cli" install-path --set "$location" --non-interactive
+          "$cli" install 2022.3.62f2 --architecture arm64 --changeset 7670c08855a9 \
+            --module ios --no-child-modules --yes --non-interactive
+          test -x "$location/2022.3.62f2/Unity.app/Contents/MacOS/Unity"
       - name: Activate on this Mac and verify iOS Build Support
         uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4
         env:
