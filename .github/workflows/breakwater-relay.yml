@@ -2,7 +2,7 @@ name: Breakwater Relay iOS
 
 on:
   push:
-    branches: [codex/breakwater-relay, main]
+    branches: [codex/breakwater-relay, codex/relay-coastal-expansion, main]
     paths:
       - 'BreakwaterRelay/**'
       - '.github/workflows/breakwater-relay.yml'
