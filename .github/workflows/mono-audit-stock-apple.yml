@@ -1,0 +1,44 @@
+name: Mono audit stock Apple runtime
+
+on:
+  push:
+    branches: [codex/schedule-i-mono-audit]
+    paths:
+      - 'Tools/MonoAudit/AppleRuntime/**'
+      - '.github/workflows/mono-audit-stock-apple.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stock:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Inspect and load the official 2022.3.62f2 Mac Mono support binaries
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 2 \
+            https://download.unity3d.com/download_unity/7670c08855a9/MacEditorTargetInstaller/UnitySetup-Mac-Mono-Support-for-Editor-2022.3.62f2.pkg \
+            -o "$RUNNER_TEMP/unity-stock.pkg"
+          python3 Tools/MonoAudit/AppleRuntime/extract_stock.py "$RUNNER_TEMP/unity-stock.pkg" "$RUNNER_TEMP/stock"
+          for binary in "$RUNNER_TEMP/stock/"*; do
+            xcrun lipo "$binary" -verify_arch arm64
+            xcrun vtool -show-build "$binary"
+          done
+          xcrun clang -arch arm64 -Wall -Wextra -Werror Tools/MonoAudit/AppleRuntime/load_mono.c -o "$RUNNER_TEMP/load-mono"
+          "$RUNNER_TEMP/load-mono" "$RUNNER_TEMP/stock/libmonobdwgc-2.0.dylib"
+      - name: Compare stock imports against the installed iPhoneOS SDK
+        run: |
+          set -euo pipefail
+          git init -q "$RUNNER_TEMP/hollow-builder"
+          git -C "$RUNNER_TEMP/hollow-builder" fetch -q --depth 1 \
+            https://github.com/huzaifahshahid71-ops/hollow-games-ios-builder.git efad041155272f1019fca22d74fcea04e93a4ccd
+          git -C "$RUNNER_TEMP/hollow-builder" checkout -q --detach FETCH_HEAD
+          helper="$RUNNER_TEMP/hollow-builder/profiles/hollow-knight/converter/tools/gap.py"
+          python3 "$helper" "$RUNNER_TEMP/stock/UnityPlayer" \
+            "$RUNNER_TEMP/stock/UnityPlayer.dylib" "$RUNNER_TEMP/stock/libmonobdwgc-2.0.dylib"
