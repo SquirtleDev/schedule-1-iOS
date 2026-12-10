@@ -1,0 +1,28 @@
+name: Cpp2IL Setup
+
+on:
+  workflow_dispatch:
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get available Cpp2IL releases
+        run: |
+          curl -fsSL \
+            https://api.github.com/repos/SamboyCoding/Cpp2IL/releases \
+            -o releases.json
+
+          python3 - <<'PY'
+          import json
+
+          with open("releases.json") as f:
+              releases = json.load(f)
+
+          for release in releases[:5]:
+              print("Release:", release["tag_name"])
+              for asset in release["assets"]:
+                  print("  ", asset["name"])
+                  print("  ", asset["browser_download_url"])
+          PY
