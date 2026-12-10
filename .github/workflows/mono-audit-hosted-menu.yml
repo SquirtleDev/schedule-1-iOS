@@ -1,0 +1,84 @@
+name: Mono audit hosted original menu
+
+on:
+  push:
+    branches: [codex/schedule-i-mono-audit]
+    paths:
+      - '.github/workflows/mono-audit-hosted-menu.yml'
+      - 'Tools/MonoAudit/PrivateRunner/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  private-menu:
+    if: github.event.repository.private && github.ref == 'refs/heads/codex/schedule-i-mono-audit'
+    runs-on: macos-15
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Stage and verify the original archive without publishing it
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          stage=$(mktemp -d "$RUNNER_TEMP/private-menu.XXXXXXXX")
+          printf 'PRIVATE_JOB_DIR=%s\n' "$stage" >> "$GITHUB_ENV"
+          printf 'PRIVATE_PYTHON=%s\n' "$(command -v python3)" >> "$GITHUB_ENV"
+          python3 -B Tools/MonoAudit/download_drive.py 1YqtJTMzScDC-lDoIZw-ZBUapVjQaTHOR "$stage/mono.zip"
+          printf '%s  %s\n' 'fc95b4916156f89fc873637d361acac1650253921273f6a8a8211715a6e4d768' "$stage/mono.zip" | shasum -a 256 -c -
+          touch "$stage/archive-verified"
+      - name: Install the official Editor, iOS module and verified AssetRipper
+        run: |
+          set -euo pipefail
+          cli="$RUNNER_TEMP/unity-cli"
+          curl --fail --silent --show-error --location --retry 2 \
+            https://public-cdn.cloud.unity3d.com/hub/prod/cli/1.3.0/unity-darwin-arm64 -o "$cli"
+          printf '%s  %s\n' '478c4a4accd7724657b9912b8444f85942c160e1c4108cb0b00c35ec3b1ea6ac' "$cli" | shasum -a 256 -c -
+          chmod 700 "$cli"
+          location=/Applications/Unity/Hub/Editor
+          mkdir -p "$location"
+          "$cli" install-path --set "$location" --non-interactive
+          "$cli" install 2022.3.62f2 --architecture arm64 --changeset 7670c08855a9 \
+            --module ios --no-child-modules --yes --non-interactive
+          test -x "$location/2022.3.62f2/Unity.app/Contents/MacOS/Unity"
+          ripper="$RUNNER_TEMP/assetripper"
+          mkdir -p "$ripper"
+          curl --fail --silent --show-error --location --retry 2 \
+            https://github.com/AssetRipper/AssetRipper/releases/download/2.0.0/AssetRipper_mac_arm64.tar.xz \
+            -o "$ripper/source.tar.xz"
+          printf '%s  %s\n' '237a6da404bf089c5e5c71a5a9a698c2ea580872292dfa5ce21e25fd1dbe9045' "$ripper/source.tar.xz" | shasum -a 256 -c -
+          tar -xJf "$ripper/source.tar.xz" -C "$ripper"
+          executable=$(find "$ripper" -type f -name AssetRipper.GUI.Free -print -quit)
+          test -n "$executable" && test -x "$executable"
+          printf 'PRIVATE_ASSETRIPPER=%s\n' "$executable" >> "$GITHUB_ENV"
+      - name: Activate Unity and run the isolated private Editor and Xcode pipeline
+        uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: 2022.3.62f2
+          projectPath: Tools/MonoAudit/PrivateRunner/Probe
+          targetPlatform: iOS
+          buildMethod: PrivateRunnerProbe.RunPrivateMenu
+          versioning: None
+          cacheUnityInstallationOnMac: false
+      - name: Report allowlisted diagnostics
+        if: always()
+        run: python3 -B Tools/MonoAudit/PrivateRunner/report_hosted.py
+      - name: Remove ephemeral private staging
+        if: always()
+        run: |
+          set -euo pipefail
+          case "${PRIVATE_JOB_DIR:-}" in
+            "$RUNNER_TEMP"/private-menu.*) rm -rf -- "$PRIVATE_JOB_DIR" ;;
+          esac
