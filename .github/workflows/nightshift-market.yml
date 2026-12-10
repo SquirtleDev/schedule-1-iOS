@@ -5,7 +5,7 @@ on:
     branches: [codex/nightshift-rebuild, main]
     paths:
       - 'BreakwaterRelay/**'
-      - '.github/workflows/breakwater-relay.yml'
+      - '.github/workflows/nightshift-market.yml'
   workflow_dispatch:
     inputs:
       sign:

@@ -175,6 +175,12 @@ struct Batch: Codable, Equatable, Identifiable {
     let automated: Bool
 }
 
+struct ChatEntry: Codable, Equatable, Identifiable {
+    let id: Int
+    let minute: Int
+    let text: String
+}
+
 enum Difficulty: Int, Codable, CaseIterable {
     case relaxed, standard, risky
     var title: String { ["Relaxed", "Standard", "High risk"][rawValue] }
@@ -186,7 +192,7 @@ enum Command {
     case read(Customer), accept(Customer), counter(Customer), deliver(Site, Customer)
     case deposit(Int), withdraw(Int)
     case acquire(Property), place(Property, Fixture.Kind, Int, Int), move(Property, Int, Int, Int), rotate(Property, Int)
-    case hire, assign(Recipe?), wait(Int), rest, purchaseVan, setDifficulty(Difficulty)
+    case hire, assign(Recipe?), wait(Int), rest, purchaseVan, setDifficulty(Difficulty), starterCredit
 }
 
 struct Campaign: Codable, Equatable {
@@ -214,11 +220,14 @@ struct Campaign: Codable, Equatable {
     private(set) var difficulty = Difficulty.standard
     private(set) var nextID = 1
     private(set) var expired = 0
+    private(set) var messages: [Customer: [ChatEntry]] = [:]
+    private(set) var lastStarterCredit = 0
 
     init() { refreshOrders() }
 
     var day: Int { minute / 1440 + 1 }
     var hour: Int { minute % 1440 / 60 }
+    var shopOpen: Bool { (8..<23).contains(hour) }
     var time: String { String(format: "%02d:%02d", hour, minute % 60) }
     var storyComplete: Bool { sales >= 8 && properties[.annex] != nil }
     var unread: Int { orders.values.filter { !$0.read }.count }
@@ -274,6 +283,12 @@ struct Campaign: Codable, Equatable {
     private mutating func earn(_ value: Int) { cash += value; revenue += value }
     private mutating func makeID() -> Int { defer { nextID += 1 }; return nextID }
 
+    private mutating func log(_ customer: Customer, _ text: String) {
+        let entry = ChatEntry(id: makeID(), minute: minute, text: text)
+        messages[customer, default: []].append(entry)
+        if messages[customer, default: []].count > 24 { messages[customer]?.removeFirst() }
+    }
+
     private mutating func refreshOrders() {
         for customer in Customer.allCases where sales >= customer.unlock && orders[customer] == nil {
             if let last = lastSale[customer], minute - last < 35 { continue }
@@ -281,6 +296,7 @@ struct Campaign: Codable, Equatable {
             let basic = customer == .val ? 46 : (customer == .margo ? 64 : 103)
             let payout = basic + min(12, opinions[customer, default: 0] * 3)
             orders[customer] = Order(id: makeID(), customer: customer, quantity: count, payout: payout)
+            log(customer, "\(customer.name) offered $\(payout) for \(count) × \(customer.recipe.name).")
         }
     }
 
@@ -300,6 +316,7 @@ struct Campaign: Codable, Equatable {
                     orders.removeValue(forKey: customer)
                     lastSale[customer] = minute - 20
                     expired += 1
+                    log(customer, "The delivery window expired. A new offer can arrive later.")
                 }
             }
             automate()
@@ -333,11 +350,13 @@ struct Campaign: Codable, Equatable {
     func issue(_ command: Command) -> String? {
         switch command {
         case let .buy(item, n):
+            if !shopOpen { return "Fenn’s is open 08:00–23:00. Sleep at your room to reopen it." }
             guard item.retail, n > 0, n <= 10 else { return "That product isn’t on the shelf." }
             if item == .fizzDust && sales == 0 { return "Complete Val’s first order to unlock Fizz dust." }
             if cash < item.price * n { return "Not enough cash." }
             if count(in: .bag) + n > capacity(of: .bag) { return "Your bag is full." }
         case let .sell(item):
+            if !shopOpen { return "Fenn’s is open 08:00–23:00." }
             if amount(item) == 0 { return "There’s none in your bag." }
         case let .transfer(item, n, from, to):
             if n <= 0 || from == to || n > amount(item, in: from) { return "Invalid transfer." }
@@ -398,6 +417,8 @@ struct Campaign: Codable, Equatable {
         case .purchaseVan:
             if van { return "You own the van." }
             if sales < 3 || cash < 120 { return "Requires three sales and $120 cash." }
+        case .starterCredit:
+            if lastStarterCredit == day || cash + bank >= 11 { return "June offers one emergency advance per day when funds run low." }
         case .rest, .setDifficulty:
             break
         }
@@ -447,12 +468,14 @@ struct Campaign: Codable, Equatable {
         case let .accept(customer):
             orders[customer]?.deadline = minute + 180
             orders[customer]?.read = true
+            log(customer, "You accepted the order. Deliver within three game hours.")
             return "Meet \(customer.name) at \(customer.home.name)."
         case let .counter(customer):
             let bonus = opinions[customer, default: 0] > 0 ? 10 : 4
             orders[customer]?.payout += bonus
             orders[customer]?.countered = true
             orders[customer]?.read = true
+            log(customer, "\(customer.name) raised the offer by $\(bonus).")
             return "\(customer.name) added $\(bonus)."
         case let .deliver(_, customer):
             guard let order = orders.removeValue(forKey: customer) else { return "Order unavailable." }
@@ -463,6 +486,7 @@ struct Campaign: Codable, Equatable {
             change(recipe.output(select: true), in: .bag, by: -premium)
             let paid = order.payout + 4 * premium
             earn(paid)
+            log(customer, "Order delivered. \(customer.name) paid $\(paid).")
             sales += 1
             opinions[customer, default: 0] += 1 + min(1, premium)
             lastSale[customer] = minute
@@ -521,6 +545,10 @@ struct Campaign: Codable, Equatable {
             charge(120)
             van = true
             return "Cargo van purchased. Vehicle storage is now available."
+        case .starterCredit:
+            cash += 11
+            lastStarterCredit = day
+            return "June advanced you $11 for fresh supplies."
         case let .setDifficulty(value):
             difficulty = value
             return "\(value.title) risk selected."
@@ -540,6 +568,7 @@ struct Campaign: Codable, Equatable {
             if Set(fixtures.map { $0.x + $0.y * property.grid }).count != fixtures.count { return false }
         }
         let ids = batches.map(\.id) + orders.values.map(\.id) + properties.values.flatMap { $0 }.map(\.id)
+            + messages.values.flatMap { $0 }.map(\.id)
         return Set(ids).count == ids.count && ids.allSatisfy { $0 > 0 && $0 < nextID }
             && batches.allSatisfy { (1...3).contains($0.count) }
             && orders.allSatisfy { $0.key == $0.value.customer && (1...3).contains($0.value.quantity) && $0.value.payout > 0 }

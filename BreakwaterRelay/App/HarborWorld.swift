@@ -106,8 +106,11 @@ final class HarborDriver: NSObject {
                 let cosine = cosf(session.yaw)
                 let nextX = session.x + (cosine * x - sine * y) * pace
                 let nextZ = session.z + (-sine * x - cosine * y) * pace
+                let beforeX = session.x
+                let beforeZ = session.z
                 if canWalk(x: nextX, z: session.z) { session.x = nextX }
                 if canWalk(x: session.x, z: nextZ) { session.z = nextZ }
+                session.footstep(distance: hypotf(session.x - beforeX, session.z - beforeZ))
             }
             session.updateNearby()
         }

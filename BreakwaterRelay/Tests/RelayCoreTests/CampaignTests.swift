@@ -113,6 +113,34 @@ final class CampaignTests: XCTestCase {
         XCTAssertEqual(game, Campaign())
     }
 
+    func testShopHoursAndEmergencyAdvance() {
+        var game = Campaign()
+        game.perform(.buy(.emberSeed, 3))
+        XCTAssertEqual(game.cash, 5)
+        XCTAssertNil(game.issue(.starterCredit))
+        game.perform(.starterCredit)
+        XCTAssertEqual(game.cash, 16)
+        XCTAssertNotNil(game.issue(.starterCredit))
+        for _ in 0..<15 { game.perform(.wait(60)) }
+        XCTAssertFalse(game.shopOpen)
+        XCTAssertNotNil(game.issue(.buy(.sleeve, 1)))
+        game.perform(.rest)
+        XCTAssertTrue(game.shopOpen)
+    }
+
+    func testVehicleStorageAndPoseRoundTrip() throws {
+        var game = Campaign()
+        for _ in 0..<4 { try sellToVal(&game) }
+        game.perform(.purchaseVan)
+        XCTAssertTrue(game.van)
+        game.perform(.buy(.sleeve, 1))
+        game.perform(.transfer(.sleeve, 1, .bag, .trunk))
+        let save = RunSnapshot(campaign: game, x: -13, z: 12.4, yaw: 0, vehicle: VanPose(x: 7, z: 17, yaw: 0.4))
+        XCTAssertTrue(save.isValid)
+        XCTAssertEqual(try JSONDecoder().decode(RunSnapshot.self, from: JSONEncoder().encode(save)), save)
+        XCTAssertEqual(save.campaign.amount(.sleeve, in: .trunk), 1)
+    }
+
     func testAtomicSaveCorruptionBackupRecoveryAndInvalidWrite() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

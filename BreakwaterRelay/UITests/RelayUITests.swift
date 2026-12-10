@@ -15,8 +15,12 @@ final class RelayUITests: XCTestCase {
         phone.tap()
         app.buttons["inbox"].tap()
         app.buttons["customer-val"].tap()
-        app.buttons["counter"].tap()
-        app.buttons["accept"].tap()
+        let counter = app.buttons["counter"]
+        let accept = app.buttons["accept"]
+        scrollTo(counter, in: app)
+        counter.tap()
+        scrollTo(accept, in: app)
+        accept.tap()
         for _ in 0..<3 { app.buttons["Close"].tap() }
 
         let interact = app.buttons["interact"]

@@ -68,6 +68,9 @@ final class PlaySession: ObservableObject {
     @Published private(set) var wideView: Bool
     @Published private(set) var radioLine: RadioLine?
     @Published private(set) var movementSensitivity: Double
+    @Published private(set) var ambienceVolume: Double
+    @Published private(set) var effectsVolume: Double
+    @Published private(set) var dialogueVolume: Double
     @Published private(set) var activeItem: Item?
     @Published private(set) var layoutKind = Fixture.Kind.station
     @Published private(set) var layoutFixture: Int?
@@ -102,6 +105,7 @@ final class PlaySession: ObservableObject {
     private var elapsed: Float = 0
     private var jumpTime: Float?
     private var ticks = 0
+    private var stepDistance: Float = 0
 
     init(defaults: UserDefaults = .standard, smoke: Bool = false, indoorSmoke: Bool = false, crewSmoke: Bool = false) {
         self.defaults = defaults
@@ -120,6 +124,9 @@ final class PlaySession: ObservableObject {
         wideView = defaults.bool(forKey: "relay-wide-fov")
         lookSensitivity = max(0.65, min(1.65, defaults.object(forKey: "relay-look-sensitivity") as? Double ?? 1))
         movementSensitivity = max(0.7, min(1.25, defaults.object(forKey: "market-movement") as? Double ?? 1))
+        ambienceVolume = defaults.object(forKey: "market-ambience") as? Double ?? 0.65
+        effectsVolume = defaults.object(forKey: "market-effects") as? Double ?? 0.8
+        dialogueVolume = defaults.object(forKey: "market-dialogue") as? Double ?? 0.92
         activeItem = defaults.string(forKey: "market-active-item").flatMap(Item.init(rawValue:))
         if let saved {
             x = saved.snapshot.x; z = saved.snapshot.z; yaw = saved.snapshot.yaw
@@ -135,6 +142,7 @@ final class PlaySession: ObservableObject {
         }
         panel = smoke ? nil : .title
         updateNearby()
+        applyVolumes()
     }
 
     var hasJourney: Bool { hasSave }
@@ -173,6 +181,28 @@ final class PlaySession: ObservableObject {
     func setMovement(_ value: Double) {
         movementSensitivity = max(0.7, min(1.25, value))
         defaults.set(movementSensitivity, forKey: "market-movement")
+    }
+
+    func setVolumes(ambience: Double? = nil, effects: Double? = nil, dialogue: Double? = nil) {
+        if let ambience { ambienceVolume = ambience; defaults.set(ambience, forKey: "market-ambience") }
+        if let effects { effectsVolume = effects; defaults.set(effects, forKey: "market-effects") }
+        if let dialogue { dialogueVolume = dialogue; defaults.set(dialogue, forKey: "market-dialogue") }
+        applyVolumes()
+    }
+
+    private func applyVolumes() {
+        sound.setAmbienceVolume(Float(ambienceVolume))
+        sound.effectsVolume = Float(effectsVolume)
+        sound.dialogueVolume = Float(dialogueVolume)
+    }
+
+    func footstep(distance: Float) {
+        guard applicationActive && soundEnabled && !smoke && jumpHeight < 0.03 else { return }
+        stepDistance += distance
+        if stepDistance >= (crouched ? 1.05 : 1.35) {
+            stepDistance = 0
+            sound.footstep(quiet: crouched)
+        }
     }
 
     func setApplicationActive(_ active: Bool) {
@@ -288,7 +318,13 @@ final class PlaySession: ObservableObject {
         switch command {
         case let .deliver(_, customer):
             if soundEnabled && !smoke { sound.acknowledge(delivery: true) }
-            speak(customer.name, message)
+            switch campaign.sales {
+            case 1: speak("June", "First sale. Now Margo wants Moon Fizz. Fenn just put the charge on the shelf. Buy three sleeves this time.")
+            case 2: speak("June", "Two sales. If you’re tired of staring at the machine, offer me a shift through the crew app. I only take cash.")
+            case 4: speak("Dex", "People are asking who’s making the good stuff. The freight annex is yours if you can pay the lease. I’d keep room for a few crates.")
+            case 8: speak("June", "Eight sales. Remember when all you had was that room key? Get the annex lease and there’s no one left to ask for permission.")
+            default: speak(customer.name, message)
+            }
         case .start, .pack, .place, .move:
             if soundEnabled && !smoke { sound.acknowledge(delivery: false) }
         default: break
@@ -373,7 +409,7 @@ final class PlaySession: ObservableObject {
     }
 
     private func conversation(_ customer: Customer) {
-        perform(.read(customer))
+        if campaign.orders[customer] != nil { perform(.read(customer)) }
         show(.conversation(customer))
         speak(customer.name, customer.quote)
     }
@@ -455,6 +491,7 @@ final class PlaySession: ObservableObject {
                 button("ground", "Floor crate", "Drop or collect items at this location.") { self.show(.storage(.ground)) },
                 action("service", "Service machine", "$8", .service),
                 action("tune", "Tune machine", "$44 · faster and better-quality stock", .tune),
+                action("advance", "Ask June for supply money", "$11 once a day when funds run low", .starterCredit),
                 action("rest", "Sleep until 8 a.m.", "Accept only orders you can finish before sleeping.", .rest)
             ]
         case let .site(site):
@@ -492,7 +529,14 @@ final class PlaySession: ObservableObject {
 
     private func phoneChoices(_ app: PhoneApp) -> [Choice] {
         switch app {
-        case .inbox, .orders:
+        case .inbox:
+            return Customer.allCases.filter { campaign.messages[$0] != nil }.map { customer in
+                let order = campaign.orders[customer]
+                let title = "\(customer.name)\(order?.read == false ? " · New" : "")"
+                return button("customer-\(customer.rawValue)", title,
+                              campaign.messages[customer]?.last?.text ?? "") { self.conversation(customer) }
+            }
+        case .orders:
             return campaign.sortedOrders.map { order in
                 button("customer-\(order.customer.rawValue)", "\(order.customer.name) · \(order.accepted ? "Accepted" : (order.read ? "Offer" : "New offer"))",
                        "\(order.quantity) × \(order.customer.recipe.name) · $\(order.payout)") { self.conversation(order.customer) }

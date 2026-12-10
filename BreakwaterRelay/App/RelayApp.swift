@@ -281,6 +281,11 @@ struct HarborScreen: View {
                 Slider(value: Binding(get: { session.movementSensitivity }, set: { session.setMovement($0) }),
                        in: 0.7...1.25).tint(mint).accessibilityLabel("Move speed")
             }
+            HStack {
+                volume("Ambience", value: Binding(get: { session.ambienceVolume }, set: { session.setVolumes(ambience: $0) }))
+                volume("Effects", value: Binding(get: { session.effectsVolume }, set: { session.setVolumes(effects: $0) }))
+                volume("Dialogue", value: Binding(get: { session.dialogueVolume }, set: { session.setVolumes(dialogue: $0) }))
+            }
         case .log:
             Text(session.currentInstruction).font(.callout)
         case .phone:
@@ -302,7 +307,9 @@ struct HarborScreen: View {
             }
         case let .app(app):
             switch app {
-            case .inbox, .orders:
+            case .inbox:
+                if session.campaign.messages.isEmpty { Text("No conversations yet.").font(.callout) }
+            case .orders:
                 if session.campaign.sortedOrders.isEmpty { Text("No open offers. Take a walk or wait at your room.").font(.callout) }
             case .contacts:
                 Text("Trade and deliver on time to improve relationships.").font(.callout)
@@ -333,6 +340,9 @@ struct HarborScreen: View {
                 if let deadline = order.deadline {
                     Text("\(max(0, deadline - session.campaign.minute)) game minutes left.").font(.caption)
                 }
+            }
+            ForEach(session.campaign.messages[customer, default: []].suffix(3)) { entry in
+                Text(entry.text).font(.caption).foregroundStyle(.white.opacity(0.82))
             }
             statusLine()
         case .bag:
@@ -367,6 +377,13 @@ struct HarborScreen: View {
                 .font(.caption).foregroundStyle(.white.opacity(0.76))
         case .reset:
             Text("Your current journey will be replaced.").font(.callout)
+        }
+    }
+
+    private func volume(_ title: String, value: Binding<Double>) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption)
+            Slider(value: value, in: 0...1).tint(mint).accessibilityLabel(title + " volume")
         }
     }
 
