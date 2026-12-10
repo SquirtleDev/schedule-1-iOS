@@ -1,0 +1,54 @@
+name: Native Tool Feasibility
+
+on:
+  push:
+    branches: [codex/native-tool-feasibility]
+    paths: [Feasibility/**, .github/workflows/metal-feasibility.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile iPhoneOS Metal library and ARM64 code
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          destination="$RUNNER_TEMP/tool-feasibility"
+          mkdir -p "$destination"
+          xcrun --sdk iphoneos metal -c Feasibility/StockMove.metal -o "$destination/StockMove-iOS.air"
+          xcrun --sdk iphoneos metallib "$destination/StockMove-iOS.air" -o "$destination/StockMove-iOS.metallib"
+          sdk=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -isysroot "$sdk" \
+            -O2 -Wall -Wextra -Werror -c Feasibility/stock_move.c -o "$destination/stock_move-iOS.o"
+          xcrun lipo "$destination/stock_move-iOS.o" -verify_arch arm64
+          xcrun vtool -show-build "$destination/stock_move-iOS.o" | tee "$destination/iphoneos-target.txt"
+          grep -E 'platform[[:space:]]+IOS' "$destination/iphoneos-target.txt"
+          test -s "$destination/StockMove-iOS.metallib"
+      - name: Attempt an independent macOS Metal runtime check
+        run: |
+          set -euo pipefail
+          destination="$RUNNER_TEMP/tool-feasibility"
+          xcrun --sdk macosx metal -c Feasibility/StockMove.metal -o "$destination/StockMove-macOS.air"
+          xcrun --sdk macosx metallib "$destination/StockMove-macOS.air" -o "$destination/StockMove-macOS.metallib"
+          xcrun --sdk macosx clang++ -fobjc-arc -framework Foundation -framework Metal \
+            Feasibility/MetalCheck.mm -o "$destination/metal-check"
+          status=0
+          "$destination/metal-check" "$destination/StockMove-macOS.metallib" || status=$?
+          if [[ "$status" -eq 77 ]]; then
+            echo "::notice::Runner has no Metal device. Offline compilation passed. Runtime test skipped."
+          else
+            exit "$status"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Native-tool-feasibility-iPhoneOS
+          path: |
+            ${{ runner.temp }}/tool-feasibility/StockMove-iOS.metallib
+            ${{ runner.temp }}/tool-feasibility/stock_move-iOS.o
+            ${{ runner.temp }}/tool-feasibility/iphoneos-target.txt
+          if-no-files-found: error
