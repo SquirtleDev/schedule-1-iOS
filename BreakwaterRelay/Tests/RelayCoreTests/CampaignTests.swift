@@ -27,7 +27,7 @@ final class CampaignTests: XCTestCase {
         }
         XCTAssertTrue(campaign.finished)
         XCTAssertNil(campaign.contract)
-        XCTAssertEqual(campaign.reputation, 10)
+        XCTAssertEqual(campaign.reputation, 24)
     }
 
     func testRejectedActionsDoNotChangeState() {

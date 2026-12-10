@@ -21,13 +21,15 @@ enum Supply: String, CaseIterable, Codable {
 }
 
 enum Product: String, CaseIterable, Codable {
-    case repair, water, beacon
+    case repair, water, beacon, repeater, lifeline
 
     var name: String {
         switch self {
         case .repair: "Repair kit"
         case .water: "Water cartridge"
         case .beacon: "Signal beacon"
+        case .repeater: "Roof repeater"
+        case .lifeline: "Lifeline case"
         }
     }
 
@@ -36,6 +38,8 @@ enum Product: String, CaseIterable, Codable {
         case .repair: [(.cable, 2)]
         case .water: [(.filter, 2), (.cable, 1)]
         case .beacon: [(.cell, 2), (.cable, 1)]
+        case .repeater: [(.cell, 3), (.cable, 2)]
+        case .lifeline: [(.filter, 2), (.cell, 1), (.cable, 2)]
         }
     }
 
@@ -103,8 +107,37 @@ struct Contract: Identifiable {
               product: .repair, quantity: 3, reward: 140),
         .init(id: "breakwater", site: .tower, title: "Breakwater Relay",
               description: "A storm is due at dawn. Mark the outer channel so crews can keep the harbor open through the night.",
-              product: .beacon, quantity: 3, reward: 240)
+              product: .beacon, quantity: 3, reward: 240),
+        .init(id: "rising", site: .pumping, title: "The water is rising",
+              description: "The storm pushed seawater into the old drainage tunnel. Drop a sealed lifeline case at the pumps. The tunnel crew can take it from there.",
+              product: .lifeline, quantity: 2, reward: 170),
+        .init(id: "bedside", site: .clinic, title: "Two beds left",
+              description: "We’ve got a bus full of evacuees and two beds left. The school gave us a spare room. Two lifeline cases will turn it into a field ward.",
+              product: .lifeline, quantity: 2, reward: 182),
+        .init(id: "roofline", site: .tower, title: "Above the waterline",
+              description: "The old station goes dead every time a wave hits the cables. I can move the relay onto the roof if you bring two repeaters.",
+              product: .repeater, quantity: 2, reward: 223),
+        .init(id: "dispute", site: .pumping, title: "The quiet pump",
+              description: "The council wants us to save the freight yard first. I think the east block should get water. Help me build another line so we can serve both.",
+              product: .repair, quantity: 4, reward: 172),
+        .init(id: "crossing", site: .supply, title: "Mina’s crossing",
+              description: "My boat can get through the inner harbor, but the fog is coming in. Bring three beacons and I’ll take a load of supplies to the island.",
+              product: .beacon, quantity: 3, reward: 220),
+        .init(id: "people", site: .clinic, title: "People on the island",
+              description: "Mina made it. She brought word that families stayed on the island. I’m sending a medic back with her. Pack enough equipment to give them a real chance.",
+              product: .lifeline, quantity: 4, reward: 315),
+        .init(id: "last-ferry", site: .tower, title: "The first ferry home",
+              description: "You can see the mainland lights tonight. Give me three roof repeaters and I can keep the crossing on the air after the ferries start bringing people home.",
+              product: .repeater, quantity: 3, reward: 360)
     ]
+
+    var chapter: String {
+        switch id {
+        case "lantern", "pumps", "relay", "nightshift", "breakwater": "Restore the harbor"
+        case "rising", "bedside", "roofline", "dispute": "Ride out the storm"
+        default: "Reopen the crossing"
+        }
+    }
 }
 
 struct Delivery: Equatable {

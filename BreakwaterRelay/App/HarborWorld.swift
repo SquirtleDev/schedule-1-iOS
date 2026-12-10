@@ -27,6 +27,8 @@ final class HarborDriver: NSObject {
     private let session: PlaySession
     private let harbor = HarborScene()
     private var timer: CADisplayLink?
+    private weak var view: SCNView?
+    private var renderPreset: RenderPreset?
     private var previousTime: CFTimeInterval?
     private var previousButtons: Set<PadButton> = []
     private var previousController: GCController?
@@ -37,9 +39,9 @@ final class HarborDriver: NSObject {
 
     func connect(_ view: SCNView) {
         view.scene = harbor.scene
+        self.view = view
         view.pointOfView = harbor.camera
-        view.antialiasingMode = .multisampling2X
-        view.preferredFramesPerSecond = 60
+        applyRenderSettings()
         view.backgroundColor = UIColor(red: 0.095, green: 0.155, blue: 0.20, alpha: 1)
         view.isPlaying = true
         placeCamera()
@@ -51,6 +53,7 @@ final class HarborDriver: NSObject {
     func stop() { timer?.invalidate(); timer = nil }
 
     @objc private func frame(_ timer: CADisplayLink) {
+        applyRenderSettings()
         let dt = Float(min(0.05, timer.timestamp - (previousTime ?? timer.timestamp)))
         previousTime = timer.timestamp
         let controller = GCController.current ?? GCController.controllers().first
@@ -88,7 +91,8 @@ final class HarborDriver: NSObject {
             let lookX = filtered(pad?.rightThumbstick.xAxis.value ?? 0)
             let lookY = filtered(pad?.rightThumbstick.yAxis.value ?? 0)
             session.turn(x: lookX * dt * 2.5, y: -lookY * dt * 2)
-            let pace = dt * 6.2 / max(1, hypotf(x, y))
+            let running = session.sprint || (pad?.leftShoulder.isPressed ?? false)
+            let pace = dt * (running ? 8.8 : 5.5) / max(1, hypotf(x, y))
             let sine = sinf(session.yaw)
             let cosine = cosf(session.yaw)
             let nextX = session.x + (cosine * x - sine * y) * pace
@@ -108,8 +112,26 @@ final class HarborDriver: NSObject {
     }
 
     private func placeCamera() {
+        if session.panel == .title {
+            harbor.camera.position = SCNVector3(11.0, 2.35, 24.1)
+            harbor.camera.eulerAngles = SCNVector3(-0.05, 0.40, 0)
+            return
+        }
         harbor.camera.position = SCNVector3(session.x, 1.7, session.z)
         harbor.camera.eulerAngles = SCNVector3(session.pitch, session.yaw, 0)
+    }
+
+    private func applyRenderSettings() {
+        let fieldOfView: CGFloat = session.wideView ? 83 : 71
+        if harbor.camera.camera?.fieldOfView != fieldOfView {
+            harbor.camera.camera?.fieldOfView = fieldOfView
+        }
+        guard renderPreset != session.renderPreset else { return }
+        renderPreset = session.renderPreset
+        view?.preferredFramesPerSecond = session.renderPreset == .battery ? 30 : 60
+        view?.antialiasingMode = session.renderPreset == .detail ? .multisampling4X
+            : (session.renderPreset == .balanced ? .multisampling2X : .none)
+        harbor.setLightingDetail(session.renderPreset)
     }
 }
 
@@ -121,6 +143,15 @@ final class HarborScene {
     private var lastDay = 0
     private var activeSite: Site?
     private var indicators: [Site: SCNNode] = [:]
+    private var models: [String: SCNNode] = [:]
+
+    private struct ModelSurface: Decodable {
+        let color: [CGFloat]
+        let metal: Double
+        let rough: Double
+        let points, normals: [Float]
+        let indices: [UInt32]
+    }
 
     private struct Footprint {
         let x: Float
@@ -147,8 +178,8 @@ final class HarborScene {
     }
 
     init() {
-        scene.fogStartDistance = 28
-        scene.fogEndDistance = 92
+        scene.fogStartDistance = 36
+        scene.fogEndDistance = 110
         scene.physicsWorld.speed = 0
 
         camera.camera = SCNCamera()
@@ -178,11 +209,15 @@ final class HarborScene {
         layGround()
         buildDistrict()
         dressDistrict()
+        buildScenery()
+        buildWorkshopInterior()
         update(day: 1, active: .clinic)
     }
 
     func canWalk(x: Float, z: Float) -> Bool {
-        guard x >= -27, x <= 27, z >= -33, z <= 27 else { return false }
+        let street = x >= -27 && x <= 27 && z >= -33 && z <= 27
+        let workshop = x >= 55.4 && x <= 64.6 && z >= -4.6 && z <= 5.6
+        guard street || workshop else { return false }
         return !footprints.contains {
             abs(x - $0.x) < $0.width / 2 + 0.34 && abs(z - $0.z) < $0.depth / 2 + 0.34
         }
@@ -191,13 +226,25 @@ final class HarborScene {
     func update(day: Int, active: Site?) {
         if day != lastDay {
             lastDay = day
-            let dawn = day % 3 == 0
-            let sky = dawn ? UIColor(red: 0.26, green: 0.28, blue: 0.33, alpha: 1)
-                           : UIColor(red: 0.092, green: 0.15, blue: 0.205, alpha: 1)
+            let night = day % 3 == 0
+            let zenith = night ? UIColor(red: 0.075, green: 0.12, blue: 0.22, alpha: 1)
+                               : UIColor(red: 0.42, green: 0.59, blue: 0.75, alpha: 1)
+            let horizon = night ? UIColor(red: 0.23, green: 0.29, blue: 0.40, alpha: 1)
+                                : UIColor(red: 0.91, green: 0.69, blue: 0.50, alpha: 1)
+            let sky = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 512)).image { context in
+                if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                             colors: [zenith.cgColor, horizon.cgColor] as CFArray,
+                                             locations: [0, 0.57]) {
+                    context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: 512),
+                                                         options: [.drawsAfterEndLocation])
+                }
+            }
             scene.background.contents = sky
-            scene.fogColor = sky
-            skyLight.intensity = dawn ? 670 : 490
-            directional.intensity = dawn ? 620 : 390
+            scene.fogColor = night ? zenith : UIColor(red: 0.62, green: 0.58, blue: 0.55, alpha: 1)
+            skyLight.intensity = night ? 570 : 790
+            directional.intensity = night ? 375 : 1010
+            directional.color = night ? UIColor(red: 0.63, green: 0.77, blue: 1, alpha: 1)
+                                      : UIColor(red: 1, green: 0.81, blue: 0.61, alpha: 1)
         }
         if active != activeSite {
             activeSite = active
@@ -205,6 +252,50 @@ final class HarborScene {
                 beacon.geometry?.firstMaterial = material(site == active ? jade : amber, glow: true)
             }
         }
+    }
+
+    func setLightingDetail(_ preset: RenderPreset) {
+        directional.castsShadow = preset != .battery
+        let size: CGFloat = preset == .detail ? 2048 : 1024
+        directional.shadowMapSize = CGSize(width: size, height: size)
+    }
+
+    @discardableResult
+    private func model(_ name: String, at position: SCNVector3, yaw: Float = 0, scale: Float = 1) -> Bool {
+        if models[name] == nil {
+            guard let url = Bundle.main.url(forResource: name, withExtension: "json", subdirectory: "Models"),
+                  let data = try? Data(contentsOf: url),
+                  let surfaces = try? JSONDecoder().decode([ModelSurface].self, from: data), !surfaces.isEmpty else {
+                assertionFailure("Missing authored model: \(name)")
+                return false
+            }
+            let modelNode = SCNNode()
+            for surface in surfaces {
+                func vectors(_ data: [Float]) -> [SCNVector3] {
+                    stride(from: 0, to: data.count, by: 3).map { i in SCNVector3(data[i], data[i + 1], data[i + 2]) }
+                }
+                let vertices = SCNGeometrySource(vertices: vectors(surface.points))
+                let normals = SCNGeometrySource(normals: vectors(surface.normals))
+                let indices = surface.indices.withUnsafeBytes { Data($0) }
+                let faces = SCNGeometryElement(data: indices, primitiveType: .triangles,
+                                               primitiveCount: surface.indices.count / 3, bytesPerIndex: MemoryLayout<UInt32>.size)
+                let geometry = SCNGeometry(sources: [vertices, normals], elements: [faces])
+                let material = SCNMaterial()
+                material.lightingModel = .physicallyBased
+                material.diffuse.contents = UIColor(red: surface.color[0], green: surface.color[1], blue: surface.color[2], alpha: 1)
+                material.roughness.contents = surface.rough
+                material.metalness.contents = surface.metal * 0.55
+                geometry.firstMaterial = material
+                modelNode.addChildNode(SCNNode(geometry: geometry))
+            }
+            models[name] = modelNode
+        }
+        guard let node = models[name]?.clone() else { return false }
+        node.position = position
+        node.eulerAngles.y = yaw
+        node.scale = SCNVector3(scale, scale, scale)
+        scene.rootNode.addChildNode(node)
+        return true
     }
 
     private func material(_ color: UIColor, glow: Bool = false) -> SCNMaterial {
@@ -477,6 +568,111 @@ final class HarborScene {
             box(x - 0.38, 0.55, z - 0.8, 1.9, 0.32, 0.028, ice, glow: true)
             cylinder(x, 1.2, z, radius: 0.045, height: 1.5, color: dark)
             box(x, 1.92, z, 0.18, 0.19, 0.18, amber, glow: true)
+        }
+    }
+
+    private func buildScenery() {
+        // Freight spur and gantry frame frame the view north without blocking the street.
+        let girder = UIColor(red: 0.31, green: 0.26, blue: 0.23, alpha: 1)
+        for x in [-12 as Float, 12] {
+            box(x, 3.6, -21.8, 0.46, 7.2, 0.48, girder, bevel: 0.04)
+            box(x, 0.30, -21.8, 0.86, 0.60, 0.86, concrete, bevel: 0.06)
+            addFootprint(x, -21.8, 0.86, 0.86)
+        }
+        box(0, 7.3, -21.8, 25.6, 0.44, 0.59, girder, bevel: 0.035)
+        box(0, 6.65, -21.8, 24.9, 0.24, 0.43, dark)
+        for x in -6...6 {
+            let diagonal = box(Float(x) * 1.85, 6.98, -21.8, 0.12, 1.13, 0.18, rust)
+            diagonal.eulerAngles.z = (x.isMultiple(of: 2) ? 1 : -1) * 0.82
+        }
+        box(3.7, 7.13, -21.8, 1.53, 0.64, 1.10, amber, bevel: 0.09)
+        cylinder(3.7, 5.9, -21.8, radius: 0.021, height: 1.8, color: dark)
+        box(3.7, 4.87, -21.8, 0.31, 0.24, 0.38, steelBlue, bevel: 0.08)
+
+        let parked: [(Float, Float, Float)] = [(-6.6, 16.0, 0), (7.2, -16, .pi), (8.4, 23, -.pi / 2)]
+        for (x, z, yaw) in parked {
+            model("UtilityPickup", at: SCNVector3(x, 0.07, z), yaw: yaw)
+            let across = abs(sinf(yaw)) > 0.5
+            addFootprint(x, z, across ? 4.5 : 1.85, across ? 1.85 : 4.5)
+        }
+
+        let trees: [(Float, Float, Float)] = [(-11, 20, 1.28), (12, 22.2, 1.18), (-9.6, 3.2, 0.95),
+            (9.4, -4.9, 1.04), (-13.2, -22.9, 1.24), (15.2, -24.6, 1.1),
+            (-25, -28, 1.46), (24.5, -28.8, 1.34), (-22, -36, 2.0), (21, -36, 1.8)]
+        for (x, z, scale) in trees {
+            box(x, 0.17, z, 2.5, 0.34, 2.0, concrete, bevel: 0.09)
+            box(x, 0.36, z, 2.28, 0.075, 1.78, UIColor(red: 0.23, green: 0.27, blue: 0.15, alpha: 1))
+            model("CoastalFir", at: SCNVector3(x, 0.38, z), yaw: x * 0.71, scale: scale)
+            addFootprint(x, z, 2.5, 2.0)
+        }
+
+        for i in 0..<8 {
+            let poleX: Float = i % 2 == 0 ? -24 : 24
+            let z = Float(i) * 6.6 - 28
+            cylinder(poleX, 2.65, z, radius: 0.09, height: 5.3, color: girder)
+            box(poleX, 4.95, z, 1.28, 0.10, 0.10, dark)
+            for offset in [-0.46 as Float, 0.46] {
+                cylinder(poleX + offset, 5.13, z, radius: 0.065, height: 0.25, color: ice)
+                if i < 6 { box(poleX + offset, 5.14, z + 6.6, 0.026, 0.022, 13.2, dark) }
+            }
+        }
+
+        for (x, z) in [(-9 as Float, 11 as Float), (9, 6), (-8.8, -8.9), (8.8, -15)] {
+            box(x, 0.46, z, 0.19, 0.12, 1.9, girder, bevel: 0.022)
+            box(x + 0.24, 0.46, z, 0.19, 0.12, 1.9, girder, bevel: 0.022)
+            box(x - 0.15, 0.74, z, 0.10, 0.29, 1.95, girder, bevel: 0.025)
+            for dz in [-0.66 as Float, 0.66] { box(x + 0.14, 0.25, z + dz, 0.52, 0.51, 0.12, dark) }
+            addFootprint(x, z, 0.6, 1.96)
+        }
+    }
+
+    private var steelBlue: UIColor { UIColor(red: 0.24, green: 0.37, blue: 0.46, alpha: 1) }
+
+    private func buildWorkshopInterior() {
+        let floor = UIColor(red: 0.32, green: 0.22, blue: 0.14, alpha: 1)
+        let wall = UIColor(red: 0.27, green: 0.34, blue: 0.34, alpha: 1)
+        let violet = UIColor(red: 0.35, green: 0.38, blue: 0.80, alpha: 1)
+        box(60, -0.20, 0.5, 10.5, 0.42, 11.7, floor).geometry?.firstMaterial =
+            texturedMaterial(color: floor, variation: 15, repeats: 11)
+        box(60, 3.47, 0.5, 10.5, 0.25, 11.7, dark)
+        for x in [54.8 as Float, 65.2] { box(x, 1.72, 0.5, 0.21, 3.45, 11.7, wall) }
+        for z in [-5.3 as Float, 6.3] { box(60, 1.72, z, 10.5, 3.45, 0.22, wall) }
+        for x in 55...65 {
+            box(Float(x), 3.28, 0.52, 0.12, 0.21, 11.55, dark)
+        }
+        for x in 56...64 {
+            box(Float(x), 0.017, 0.52, 0.011, 0.009, 11.5, UIColor(white: 0.16, alpha: 1))
+        }
+        for (x, z, yaw) in [(57 as Float, -3.4 as Float, 0 as Float), (60, -3.4, 0), (63, -3.4, 0)] {
+            model("RelayBench", at: SCNVector3(x, 0.0, z), yaw: yaw)
+            addFootprint(x, z, 1.92, 0.90)
+        }
+        for idx in 0..<4 {
+            let z = -1.3 + Float(idx) * 1.50
+            box(64.2, 1.33, z, 0.79, 2.65, 0.89, dark, bevel: 0.04)
+            for level in 0..<5 {
+                let y = 0.55 + Float(level) * 0.36
+                box(63.8, y, z, 0.035, 0.11, 0.72, level == 3 ? jade : concrete, glow: level == 3)
+            }
+            addFootprint(64.2, z, 0.79, 0.89)
+        }
+        box(55.12, 1.81, 0.2, 0.19, 1.35, 3.25, dark, bevel: 0.04)
+        for i in 0..<3 {
+            box(55.24, 1.8, Float(i) * 1.065 - 0.87, 0.02, 1.14, 0.99, steelBlue, glow: true)
+        }
+        box(60, 1.08, 6.17, 1.37, 2.16, 0.09, rust, bevel: 0.06)
+        sign("STREET EXIT", at: SCNVector3(60, 2.41, 6.10), yaw: .pi, width: 1.32, color: amber)
+        sign("REPAIR • TEST • DISPATCH", at: SCNVector3(60, 2.68, -5.14), yaw: 0, width: 4.04, color: jade)
+        for (z, tint) in [(-2.2 as Float, violet), (2.1, ice)] {
+            box(60, 3.14, z, 3.7, 0.045, 0.10, tint, glow: true)
+            let point = SCNNode()
+            point.position = SCNVector3(60, 2.96, z)
+            point.light = SCNLight()
+            point.light?.type = .omni
+            point.light?.color = tint
+            point.light?.intensity = 660
+            point.light?.attenuationEndDistance = 10.5
+            scene.rootNode.addChildNode(point)
         }
     }
 }

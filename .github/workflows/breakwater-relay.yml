@@ -40,6 +40,9 @@ jobs:
           app="$RUNNER_TEMP/relay-device/Build/Products/Release-iphoneos/Relay.app"
           test -f "$app/Info.plist"
           test -f "$app/Assets.car"
+          test -s "$app/Models/UtilityPickup.json"
+          test -s "$app/Models/CoastalFir.json"
+          test -s "$app/Models/RelayBench.json"
           xcrun lipo "$app/Relay" -verify_arch arm64
           xcrun vtool -show-build "$app/Relay"
           mkdir -p "$RUNNER_TEMP/relay-package/Payload"
@@ -88,6 +91,14 @@ jobs:
           xcrun simctl launch --terminate-running-process "$phone" com.breakwaterrelay.game --scene-smoke
           sleep 8
           xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/relay-screens/district.png"
+          xcrun simctl launch --terminate-running-process "$phone" com.breakwaterrelay.game --workshop-smoke
+          sleep 8
+          xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/relay-screens/workshop.png"
+          for shot in "$RUNNER_TEMP/relay-screens/"*.png; do
+            width=$(sips -g pixelWidth "$shot" | awk '/pixelWidth:/ {print $2}')
+            height=$(sips -g pixelHeight "$shot" | awk '/pixelHeight:/ {print $2}')
+            if (( height > width )); then sips -r 270 "$shot" >/dev/null; fi
+          done
           xcrun simctl spawn "$phone" launchctl list > "$RUNNER_TEMP/relay-processes.txt"
           grep -F 'UIKitApplication:com.breakwaterrelay.game' "$RUNNER_TEMP/relay-processes.txt"
       - uses: actions/upload-artifact@v4

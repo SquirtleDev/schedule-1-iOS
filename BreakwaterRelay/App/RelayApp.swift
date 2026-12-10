@@ -3,7 +3,13 @@ import SwiftUI
 @main
 struct RelayApp: App {
     @Environment(\.scenePhase) private var phase
-    @StateObject private var session = PlaySession(smoke: ProcessInfo.processInfo.arguments.contains("--scene-smoke"))
+    @StateObject private var session: PlaySession
+
+    init() {
+        let arguments = ProcessInfo.processInfo.arguments
+        let inside = arguments.contains("--workshop-smoke")
+        _session = StateObject(wrappedValue: PlaySession(smoke: inside || arguments.contains("--scene-smoke"), indoorSmoke: inside))
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -94,30 +100,45 @@ struct HarborScreen: View {
                     }
                 }
                 Spacer()
+                if session.captionsEnabled, let line = session.radioLine {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(line.speaker, systemImage: "waveform").font(.caption.weight(.bold)).foregroundStyle(gold)
+                        Text(line.text).font(.caption.weight(.medium)).lineLimit(3)
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .frame(maxWidth: 400, alignment: .leading)
+                    .background(ink.opacity(0.92), in: RoundedRectangle(cornerRadius: 10))
+                    .allowsHitTesting(false)
+                }
                 HStack(alignment: .bottom, spacing: 14) {
                     MovePad { session.motion = $0 }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 8) {
-                        if !session.message.isEmpty {
-                            Text(session.message)
+                        if session.radioLine == nil || !session.captionsEnabled {
+                            Text(session.campaign.stage == 0 ? session.currentInstruction : session.message)
                                 .font(.caption.weight(.medium))
                                 .lineLimit(2)
                                 .padding(.horizontal, 11).padding(.vertical, 7)
                                 .background(ink.opacity(0.83), in: RoundedRectangle(cornerRadius: 8))
                                 .allowsHitTesting(false)
                         }
-                        if let nearby = session.nearby {
-                            Button {
-                                session.interact()
-                            } label: {
-                                Label(nearby.name, systemImage: session.controllerConnected ? "a.circle.fill" : "hand.tap.fill")
-                                    .font(.subheadline.bold())
-                                    .padding(.horizontal, 16).padding(.vertical, 12)
-                                    .foregroundStyle(ink)
-                                    .background(mint, in: Capsule())
+                        HStack(spacing: 7) {
+                            hudButton(session.sprint ? "figure.walk" : "figure.run", session.sprint ? "Walk" : "Run") {
+                                session.sprint.toggle()
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("interact")
+                            if let nearby = session.nearby {
+                                Button {
+                                    session.interact()
+                                } label: {
+                                    Label(nearby.name, systemImage: session.controllerConnected ? "a.circle.fill" : "hand.tap.fill")
+                                        .font(.subheadline.bold())
+                                        .padding(.horizontal, 16).padding(.vertical, 12)
+                                        .foregroundStyle(ink)
+                                        .background(mint, in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("interact")
+                            }
                         }
                     }
                     .frame(maxWidth: 255, alignment: .trailing)
@@ -218,7 +239,7 @@ struct HarborScreen: View {
     @ViewBuilder private func panelDetails(_ panel: Panel) -> some View {
         switch panel {
         case .title:
-            Text("After the tide broke the harbor, the neighborhood built its own supply line. Take the workshop keys and finish what they started.")
+            Text("The coast went dark in one night. Take the workshop keys, keep your neighbors supplied through the next storm, and bring the ferry home.")
                 .font(.callout).foregroundStyle(.white.opacity(0.80))
                 .padding(.bottom, 4)
         case .ending:
@@ -231,7 +252,7 @@ struct HarborScreen: View {
         case .controls:
             Text("Touch  ·  Drag the lower-left pad to move. Drag the right side to look. Tap a site name when you’re close.")
                 .font(.callout)
-            Text("Controller  ·  Left stick moves; right stick looks. A interacts, B backs out, X opens the log, and Y opens the map. Use the D-pad to select actions.")
+            Text("Controller  ·  Left stick moves, right stick looks, and left shoulder runs. A interacts, B goes back, X opens the log, and Y opens the map. The D-pad selects actions.")
                 .font(.callout)
             HStack {
                 Text("Look speed").font(.callout)
@@ -244,10 +265,12 @@ struct HarborScreen: View {
                 .font(.caption).foregroundStyle(mint)
         case .log:
             if let contract = session.campaign.contract {
+                label(contract.chapter.uppercased()).foregroundStyle(gold)
                 Text(contract.title).font(.headline)
                 Text(contract.description).font(.callout)
                 Text("Destination: \(contract.site.name)  ·  Cargo: \(contract.quantity) × \(contract.product.name)")
                     .font(.caption).foregroundStyle(mint)
+                Text(session.currentInstruction).font(.caption).foregroundStyle(.white.opacity(0.83))
             } else {
                 Text("The main campaign is complete. Visit contacts for extra orders each shift.")
                     .font(.callout)
@@ -264,6 +287,11 @@ struct HarborScreen: View {
                 .font(.caption.monospaced()).foregroundStyle(mint)
             if !session.message.isEmpty { Text(session.message).font(.caption) }
         case .site(.supply), .trade:
+            if panel != .trade, let contract = session.campaign.contract, contract.site == .supply {
+                Text(contract.description).font(.callout)
+                Text("Requested: \(contract.quantity) × \(contract.product.name)")
+                    .font(.caption).foregroundStyle(mint)
+            }
             Text("\(session.campaign.cash) CR  ·  Bag \(session.campaign.cargoCount)/\(Campaign.carryLimit)")
                 .font(.caption.monospaced()).foregroundStyle(mint)
             if !session.message.isEmpty { Text(session.message).font(.caption) }
@@ -295,7 +323,7 @@ struct HarborScreen: View {
         case .pause: "Shift paused"
         case .log: "Logbook"
         case .map: "District map"
-        case .controls: "Controls"
+        case .controls: "Settings"
         case .site(.workshop): "Relay Workshop"
         case let .site(site): site.name
         case .trade: "Trade surplus"
@@ -370,7 +398,8 @@ private struct DistrictMap: View {
                 Circle().strokeBorder(ink, lineWidth: 2)
                     .background(Circle().fill(.white))
                     .frame(width: 11, height: 11)
-                    .position(x: w * mapX(session.x), y: h * mapZ(session.z))
+                    .position(x: w * mapX(session.insideWorkshop ? Site.workshop.location.0 : session.x),
+                              y: h * mapZ(session.insideWorkshop ? Site.workshop.location.1 : session.z))
             }
         }
         .accessibilityLabel("Map of the harbor district")
