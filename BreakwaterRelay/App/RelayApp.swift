@@ -10,7 +10,9 @@ struct RelayApp: App {
             HarborScreen(session: session)
                 .preferredColorScheme(.dark)
                 .statusBarHidden(true)
+                .onAppear { session.setApplicationActive(phase == .active) }
                 .onChange(of: phase) { value in
+                    session.setApplicationActive(value == .active)
                     if value != .active {
                         session.motion = .zero
                         session.save()
@@ -44,8 +46,7 @@ struct HarborScreen: View {
 
     private var playHUD: some View {
         ZStack {
-            HStack(spacing: 0) {
-                Spacer().allowsHitTesting(false)
+            GeometryReader { geometry in
                 Rectangle().fill(.clear).contentShape(Rectangle())
                     .gesture(
                         DragGesture(minimumDistance: 0)
@@ -58,7 +59,8 @@ struct HarborScreen: View {
                             .onEnded { _ in dragOffset = .zero }
                     )
                     .accessibilityHidden(true)
-                    .frame(maxWidth: .infinity)
+                    .frame(width: geometry.size.width / 2)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
             Circle().fill(.white.opacity(0.68)).frame(width: 4, height: 4)
                 .allowsHitTesting(false)
@@ -210,6 +212,7 @@ struct HarborScreen: View {
         .buttonStyle(.plain)
         .disabled(!choice.enabled)
         .opacity(choice.enabled ? 1 : 0.53)
+        .accessibilityIdentifier(choice.id)
     }
 
     @ViewBuilder private func panelDetails(_ panel: Panel) -> some View {

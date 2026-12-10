@@ -21,6 +21,7 @@ final class PlaySession: ObservableObject {
     @Published private(set) var selection = 0
     @Published private(set) var message = ""
     @Published private(set) var controllerConnected = false
+    @Published private(set) var soundEnabled: Bool
     @Published private(set) var lookSensitivity: Double {
         didSet { defaults.set(lookSensitivity, forKey: "relay-look-sensitivity") }
     }
@@ -32,6 +33,8 @@ final class PlaySession: ObservableObject {
     var pitch: Float = -0.06
 
     private let defaults: UserDefaults
+    private let sound = HarborSound()
+    private var applicationActive = false
     private let saveKey = "breakwater-relay-save-v1"
     private var previousPanel: Panel?
     private let smoke: Bool
@@ -46,6 +49,7 @@ final class PlaySession: ObservableObject {
     init(defaults: UserDefaults = .standard, smoke: Bool = false) {
         self.defaults = defaults
         self.smoke = smoke
+        soundEnabled = defaults.object(forKey: "relay-sound") as? Bool ?? true
         lookSensitivity = max(0.65, min(1.65, defaults.object(forKey: "relay-look-sensitivity") as? Double ?? 1))
         let save = defaults.data(forKey: saveKey).flatMap { try? JSONDecoder().decode(Save.self, from: $0) }
         campaign = save?.campaign ?? Campaign()
@@ -89,6 +93,17 @@ final class PlaySession: ObservableObject {
 
     func setSensitivity(_ value: Double) {
         lookSensitivity = max(0.65, min(1.65, value))
+    }
+
+    func setApplicationActive(_ active: Bool) {
+        applicationActive = active
+        sound.setActive(active && soundEnabled && !smoke)
+    }
+
+    private func toggleSound() {
+        soundEnabled.toggle()
+        defaults.set(soundEnabled, forKey: "relay-sound")
+        setApplicationActive(applicationActive)
     }
 
     func interact() {
@@ -144,6 +159,14 @@ final class PlaySession: ObservableObject {
 
     private func perform(_ action: RelayAction) {
         let wasFinished = campaign.finished
+        if soundEnabled && !smoke && campaign.canPerform(action) {
+            let isDelivery: Bool
+            switch action {
+            case .deliver, .bonus: isDelivery = true
+            default: isDelivery = false
+            }
+            sound.acknowledge(delivery: isDelivery)
+        }
         message = campaign.perform(action)
         if !wasFinished && campaign.finished { show(.ending) }
         let count = choices.count
@@ -162,7 +185,9 @@ final class PlaySession: ObservableObject {
 
     var choices: [Choice] {
         switch panel {
-        case nil, .log, .map, .controls: return []
+        case nil, .log, .map: return []
+        case .controls:
+            return [button("sound", soundEnabled ? "Sound on" : "Sound off") { self.toggleSound() }]
         case .title:
             var result = [
                 button("start", hasJourney ? "Continue shift" : "Start the relay", "Enter the harbor") {

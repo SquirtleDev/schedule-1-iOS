@@ -24,6 +24,8 @@
                 00000000000000000000000E,
                 00000000000000000000000F,
                 000000000000000000000010,
+                000000000000000000000016,
+                000000000000000000000018,
                 000000000000000000000003,
             );
             sourceTree = "<group>";
@@ -65,6 +67,7 @@
                 000000000000000000000011,
                 000000000000000000000012,
                 000000000000000000000013,
+                000000000000000000000017,
             );
             runOnlyForDeploymentPostprocessing = 0;
         };
@@ -153,8 +156,28 @@
         000000000000000000000015 = {
             isa = PBXResourcesBuildPhase;
             buildActionMask = 2147483647;
-            files = (000000000000000000000014);
+            files = (000000000000000000000014, 000000000000000000000019);
             runOnlyForDeploymentPostprocessing = 0;
+        };
+        000000000000000000000016 = {
+            isa = PBXFileReference;
+            lastKnownFileType = sourcecode.swift;
+            path = App/HarborSound.swift;
+            sourceTree = "<group>";
+        };
+        000000000000000000000017 = {
+            isa = PBXBuildFile;
+            fileRef = 000000000000000000000016;
+        };
+        000000000000000000000018 = {
+            isa = PBXFileReference;
+            lastKnownFileType = folder;
+            path = App/Audio;
+            sourceTree = "<group>";
+        };
+        000000000000000000000019 = {
+            isa = PBXBuildFile;
+            fileRef = 000000000000000000000018;
         };
     };
     rootObject = 000000000000000000000001;

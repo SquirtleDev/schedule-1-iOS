@@ -48,6 +48,22 @@ final class CampaignTests: XCTestCase {
         XCTAssertFalse(campaign.canPerform(.buy(.cell)))
         campaign.perform(.craft(.beacon))
         XCTAssertLessThan(campaign.cargoCount, Campaign.carryLimit)
+        let cash = campaign.cash
+        campaign.perform(.sellProduct(.beacon))
+        XCTAssertGreaterThan(campaign.cash, cash)
+        XCTAssertEqual(campaign.products[.beacon], 0)
+    }
+
+    func testShiftCapacityRejectsAnExtraBuildAndResetsOnRest() {
+        var campaign = Campaign()
+        for _ in 0..<5 { campaign.perform(.rest) }
+        for _ in 0..<5 { campaign.perform(.craft(.repair)) }
+        XCTAssertEqual(campaign.work, campaign.capacity)
+        let before = campaign
+        campaign.perform(.craft(.repair))
+        XCTAssertEqual(campaign, before)
+        campaign.perform(.rest)
+        XCTAssertTrue(campaign.canPerform(.craft(.repair)))
     }
 
     func testWorkLimitUpgradesAndDailyOrders() {
@@ -58,7 +74,9 @@ final class CampaignTests: XCTestCase {
         XCTAssertEqual(campaign.capacity, 7)
         campaign.perform(.rest)
         campaign.perform(.rest)
+        for _ in 0..<2 { campaign.perform(.buy(.filter)) }
         for _ in 0..<2 { campaign.perform(.craft(.water)) }
+        XCTAssertTrue(campaign.canPerform(.deliver(.pumping)))
         campaign.perform(.deliver(.pumping))
         campaign.perform(.hire)
         XCTAssertEqual(campaign.capacity, 9)
