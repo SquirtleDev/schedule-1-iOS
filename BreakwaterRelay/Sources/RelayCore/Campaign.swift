@@ -148,7 +148,7 @@ struct Delivery: Equatable {
 
 enum RelayAction: Equatable {
     case buy(Supply), sellSupply(Supply), sellProduct(Product), craft(Product)
-    case upgrade, hire, deliver(Site), rest, bonus(Site)
+    case upgrade, hire, deliver(Site), rest, bonus(Site), delegate(Site)
 }
 
 struct Campaign: Codable, Equatable {
@@ -219,6 +219,13 @@ struct Campaign: Codable, Equatable {
             if products[delivery.product, default: 0] < delivery.quantity {
                 return "Pack \(delivery.quantity) × \(delivery.product.name) first."
             }
+        case let .delegate(site):
+            guard assistant else { return "Hire Rook to delegate an order." }
+            guard let delivery = bonus(at: site) else { return "No order available this shift." }
+            let reserved = contract?.product == delivery.product ? contract?.quantity ?? 0 : 0
+            if products[delivery.product, default: 0] - reserved < delivery.quantity {
+                return "Pack spare \(delivery.product.name). Your story cargo is reserved."
+            }
         case .rest:
             break
         }
@@ -267,6 +274,10 @@ struct Campaign: Codable, Equatable {
             completedJobs += 1
             lastBonusDay[site] = day
             return "Order delivered. +\(delivery.reward) credits."
+        case let .delegate(site):
+            guard let delivery = bonus(at: site) else { return "No order available this shift." }
+            perform(.bonus(site))
+            return "Rook delivered the order to \(site.name). +\(delivery.reward) credits."
         case .rest:
             day += 1
             work = 0

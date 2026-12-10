@@ -85,7 +85,7 @@ def export(name):
                 indices.append(index)
         material = mesh.materials[0]
         bsdf = material.node_tree.nodes.get("Principled BSDF")
-        groups.append({"color":[round(srgb(t), 4) for t in material.diffuse_color[:3]],
+        groups.append({"slot":obj.name,"color":[round(srgb(t), 4) for t in material.diffuse_color[:3]],
                        "metal":bsdf.inputs["Metallic"].default_value,
                        "rough":bsdf.inputs["Roughness"].default_value,
                        "points":points,"normals":normals,"indices":indices})
@@ -193,3 +193,66 @@ block("Task light arm", (.69,.34,1.88), (.048,.048,.36), steel)
 block("Task light shade", (.68,.03,2.02), (.49,.23,.11), cream)
 block("Task light lens", (.68,.03,1.957), (.40,.16,.024), ivory)
 export("RelayBench")
+
+reset()
+skin = material("Warm skin", (.42,.21,.12), 0, .78)
+shadow = material("Hair and brow", (.053,.033,.023), 0, .86)
+jacket = material("Coat tint", (.15,.38,.43), 0,.78)
+trousers = material("Midnight work trousers", (.045,.066,.105), 0,.85)
+reflective = material("Reflective strip", (.76,.75,.61), .20,.34)
+cream_eye = material("Eye white", (.82,.75,.65), 0,.35)
+iris = material("Blue grey iris", (.083,.152,.155), .05,.32)
+leather = material("Work boot leather", (.085,.05,.031), 0,.71)
+
+def rounded(name, p, radii, m, pieces=24, rings=16, tilt=(0,0,0)):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=pieces, ring_count=rings, location=p, rotation=tilt)
+    body = bpy.context.object
+    body.scale = radii
+    for polygon in body.data.polygons:
+        polygon.use_smooth = True
+    return shape(body, name, m)
+
+def tapered(name, a, b, radius1, radius2, m, sides=20):
+    delta = Vector(b) - Vector(a)
+    midpoint = Vector(a) + delta/2
+    bpy.ops.mesh.primitive_cone_add(vertices=sides, radius1=radius1, radius2=radius2,
+                                   depth=delta.length, location=midpoint)
+    obj = bpy.context.object
+    obj.rotation_euler = delta.to_track_quat("Z", "Y").to_euler()
+    for polygon in obj.data.polygons:
+        polygon.use_smooth = len(polygon.vertices) == 4
+    return shape(obj, name, m,.025)
+
+for sign in [-1,1]:
+    x=.135*sign
+    tapered("Shaped trouser", (x,-.015,.18), (x,0,.83), .091,.119,trousers)
+    rounded("Boot toe", (x,-.10,.104), (.108,.17,.10), leather)
+    block("Boot sole", (x,-.072,.030), (.213,.288,.055), rubber,.022)
+    for lace in range(3):
+        block("Waxed boot lace", (x,-.119+lace*.027,.175+lace*.003), (.12,.011,.009), steel,.003)
+    tapered("Tailored sleeve", (.27*sign,0,1.27), (.328*sign,-.024,.79), .065,.093,jacket)
+    rounded("Hand", (.331*sign,-.025,.759), (.052,.052,.081), skin,16,12)
+    tapered("Cuff", (.32*sign,-.024,.811), (.314*sign,-.019,.866), .071,.069,trousers)
+rounded("Quilted jacket", (0,.00,1.105), (.267,.152,.287), jacket)
+tapered("Jacket hem", (0,0,.827), (0,0,.918), .181,.207,jacket)
+block("Jacket zipper", (0,-.152,1.102), (.018,.015,.35), trousers,.005)
+block("Zipper pull", (0,-.164,1.245), (.026,.014,.051), steel,.007)
+for x in [-.12,.12]:
+    block("Chest reflective strip", (x,-.145,1.185), (.111,.015,.025), reflective,.005)
+    block("Patch pocket", (x,-.143,1.02), (.091,.025,.11), jacket,.015)
+    block("Pocket flap", (x,-.159,1.049), (.098,.015,.034), trousers,.009)
+rounded("Neck", (0,0,1.386), (.070,.068,.105), skin)
+rounded("Face", (0,-.009,1.553), (.132,.117,.165), skin)
+rounded("Nose", (0,-.119,1.548), (.027,.030,.046), skin,16,12)
+rounded("Lower lip", (0,-.121,1.479), (.043,.009,.012), shadow,16,12)
+for side in [-1,1]:
+    x=side*.053
+    rounded("Ear", (side*.128,0,1.541), (.026,.029,.050), skin,16,12)
+    rounded("Eyeball", (x,-.113,1.586), (.038,.019,.026), cream_eye,16,12)
+    rounded("Iris", (x,-.130,1.587), (.017,.006,.017), iris,16,12)
+    rounded("Pupil", (x,-.134,1.587), (.008,.003,.01), shadow,12,10)
+    rounded("Brow", (x,-.108,1.624), (.044,.011,.009), shadow,16,12,tilt=(0,side*.09,0))
+rounded("Wool cap crown", (0,.012,1.682), (.141,.124,.105), jacket)
+rounded("Knit cap trim", (0,.010,1.648), (.145,.128,.036), trousers)
+block("Cap label", (0,-.119,1.653), (.064,.015,.037), reflective,.008)
+export("RelayCrew")

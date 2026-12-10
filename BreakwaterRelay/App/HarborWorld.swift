@@ -146,6 +146,7 @@ final class HarborScene {
     private var models: [String: SCNNode] = [:]
 
     private struct ModelSurface: Decodable {
+        let slot: String
         let color: [CGFloat]
         let metal: Double
         let rough: Double
@@ -261,13 +262,14 @@ final class HarborScene {
     }
 
     @discardableResult
-    private func model(_ name: String, at position: SCNVector3, yaw: Float = 0, scale: Float = 1) -> Bool {
+    private func model(_ name: String, at position: SCNVector3, yaw: Float = 0, scale: Float = 1,
+                       trim: UIColor? = nil) -> SCNNode? {
         if models[name] == nil {
             guard let url = Bundle.main.url(forResource: name, withExtension: "json", subdirectory: "Models"),
                   let data = try? Data(contentsOf: url),
                   let surfaces = try? JSONDecoder().decode([ModelSurface].self, from: data), !surfaces.isEmpty else {
                 assertionFailure("Missing authored model: \(name)")
-                return false
+                return nil
             }
             let modelNode = SCNNode()
             for surface in surfaces {
@@ -286,16 +288,25 @@ final class HarborScene {
                 material.roughness.contents = surface.rough
                 material.metalness.contents = surface.metal * 0.55
                 geometry.firstMaterial = material
-                modelNode.addChildNode(SCNNode(geometry: geometry))
+                let part = SCNNode(geometry: geometry)
+                part.name = surface.slot
+                modelNode.addChildNode(part)
             }
             models[name] = modelNode
         }
-        guard let node = models[name]?.clone() else { return false }
+        guard let node = models[name]?.clone() else { return nil }
+        if let trim, let coat = node.childNode(withName: "Coat tint", recursively: false),
+           let geometry = coat.geometry?.copy() as? SCNGeometry,
+           let material = geometry.firstMaterial?.copy() as? SCNMaterial {
+            material.diffuse.contents = trim
+            geometry.firstMaterial = material
+            coat.geometry = geometry
+        }
         node.position = position
         node.eulerAngles.y = yaw
         node.scale = SCNVector3(scale, scale, scale)
         scene.rootNode.addChildNode(node)
-        return true
+        return node
     }
 
     private func material(_ color: UIColor, glow: Bool = false) -> SCNMaterial {
@@ -389,10 +400,10 @@ final class HarborScene {
             cylinder(x, 0.40, z, radius: 0.10, height: 0.58, color: concrete)
             indicators[site] = box(x, 0.76, z, 0.34, 0.16, 0.34, amber, glow: true, bevel: 0.045)
         }
-        dockworker(at: .supply, coat: jade, cap: dark, facing: -.pi / 2)
-        dockworker(at: .clinic, coat: ice, cap: dark, facing: .pi / 2)
-        dockworker(at: .pumping, coat: rust, cap: amber, facing: -.pi / 2)
-        dockworker(at: .tower, coat: concrete, cap: jade, facing: 0)
+        dockworker(at: .supply, coat: jade, facing: -.pi / 2)
+        dockworker(at: .clinic, coat: ice, facing: .pi / 2)
+        dockworker(at: .pumping, coat: rust, facing: -.pi / 2)
+        dockworker(at: .tower, coat: concrete, facing: 0)
     }
 
     private func texturedMaterial(color: UIColor, variation: Int, repeats: Float, ripples: Bool = false) -> SCNMaterial {
@@ -434,37 +445,14 @@ final class HarborScene {
         return texture
     }
 
-    private func dockworker(at site: Site, coat: UIColor, cap: UIColor, facing: Float) {
+    private func dockworker(at site: Site, coat: UIColor, facing: Float) {
         let (x, z) = site.location
-        let figure = SCNNode()
-        figure.position = SCNVector3(x + (site == .tower ? 1.4 : 0), 0.07, z - (site == .tower ? 0 : 1.35))
-        figure.eulerAngles.y = facing
-        scene.rootNode.addChildNode(figure)
-        let skin = UIColor(red: 0.58, green: 0.34, blue: 0.23, alpha: 1)
-
-        func part(_ x: Float, _ y: Float, _ z: Float, _ w: CGFloat, _ h: CGFloat, _ d: CGFloat,
-                  _ color: UIColor, radius: CGFloat = 0.045) {
-            let body = SCNBox(width: w, height: h, length: d, chamferRadius: radius)
-            body.firstMaterial = material(color)
-            let node = SCNNode(geometry: body)
-            node.position = SCNVector3(x, y, z)
-            figure.addChildNode(node)
-        }
-
-        for side in [-1 as Float, 1] {
-            part(side * 0.12, 0.39, 0, 0.17, 0.57, 0.22, dark)
-            part(side * 0.12, 0.11, 0.06, 0.19, 0.13, 0.29, cap)
-            part(side * 0.27, 0.97, 0, 0.14, 0.45, 0.17, coat)
-            part(side * 0.27, 0.72, 0, 0.11, 0.12, 0.12, skin)
-        }
-        part(0, 1, 0, 0.44, 0.53, 0.27, coat)
-        part(0, 1.02, 0.144, 0.28, 0.04, 0.02, amber, radius: 0)
-        part(0, 1.38, 0.02, 0.22, 0.23, 0.23, skin, radius: 0.07)
-        part(0, 1.53, 0.02, 0.28, 0.13, 0.27, cap)
-        part(0, 1.49, 0.17, 0.29, 0.035, 0.13, cap, radius: 0)
-        let breathe = SCNAction.rotateBy(x: 0, y: 0.15, z: 0, duration: 2.3)
-        breathe.timingMode = .easeInEaseOut
-        figure.runAction(.repeatForever(.sequence([breathe, breathe.reversed()])))
+        let position = SCNVector3(x + (site == .tower ? 1.4 : 0), 0.07, z - (site == .tower ? 0 : 1.35))
+        guard let crew = model("RelayCrew", at: position, yaw: facing,
+                               scale: site == .clinic ? 0.96 : 1.04, trim: coat) else { return }
+        let turn = SCNAction.rotateBy(x: 0, y: 0.27, z: 0, duration: 2.1)
+        turn.timingMode = .easeInEaseOut
+        crew.runAction(.repeatForever(.sequence([turn, .wait(duration: 1.7), turn.reversed(), .wait(duration: 2.9)])))
     }
 
     private func facade(x: Float, z: Float, width: Float, depth: Float, height: Float,

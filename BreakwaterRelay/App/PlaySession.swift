@@ -214,7 +214,7 @@ final class PlaySession: ObservableObject {
         if soundEnabled && !smoke && campaign.canPerform(action) {
             let isDelivery: Bool
             switch action {
-            case .deliver, .bonus: isDelivery = true
+            case .deliver, .bonus, .delegate: isDelivery = true
             default: isDelivery = false
             }
             sound.acknowledge(delivery: isDelivery)
@@ -348,6 +348,14 @@ final class PlaySession: ObservableObject {
             }
             if !campaign.assistant {
                 options.append(action("hire", "Hire Rook", "\(Campaign.hireCost) credits", .hire))
+            } else {
+                for site in Site.allCases {
+                    if let order = campaign.bonus(at: site) {
+                        options.append(action("delegate-\(site.rawValue)", "Send Rook to \(site.name)",
+                                              "\(order.quantity) × \(order.product.name) · +\(order.reward) credits",
+                                              .delegate(site)))
+                    }
+                }
             }
             return options + [
                 action("rest", "Start next shift", "Refill effort and collect spare materials", .rest),
