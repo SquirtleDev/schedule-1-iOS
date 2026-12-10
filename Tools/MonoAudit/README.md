@@ -1,6 +1,6 @@
 # Schedule I Mono intake and native-port checkpoint
 
-The new Drive ID is 1YqtJTMzScDC-lDoIZw-ZBUapVjQaTHOR. The original Drive bearer token returned HTTP 401. The three replacement HTTP secret bindings are ready and scoped to oauth2.googleapis.com. Google returned HTTP 401 `invalid_client` (“The OAuth client was not found”) when asked to refresh, so no access token or archive bytes were obtained. The earlier Windows IL2CPP build is a separate input. Keep downloads, inventories, recovered data and game-derived build outputs outside Git.
+The new Drive ID is 1YqtJTMzScDC-lDoIZw-ZBUapVjQaTHOR. OAuth refresh and the complete verified download succeeded after the credentials were updated. The [verified archive checkpoint](VERIFIED_MONO.md) records the results. Keep downloads, inventories, recovered data and game-derived build outputs outside Git.
 
 ## Private intake
 
