@@ -1,12 +1,13 @@
 # Schedule I Mono intake and native-port checkpoint
 
-The new Drive ID is 1YqtJTMzScDC-lDoIZw-ZBUapVjQaTHOR. Metadata and a four-byte media request both returned HTTP 401 UNAUTHENTICATED with the configured bearer token. An anonymous media request returned HTTP 403. No bytes of the new archive were verified. The earlier Windows IL2CPP build is not a substitute. Keep downloads, inventories, recovered data and any game-derived build outputs outside Git.
+The new Drive ID is 1YqtJTMzScDC-lDoIZw-ZBUapVjQaTHOR. The original Drive bearer token returned HTTP 401. The three replacement HTTP secret bindings are ready and scoped to oauth2.googleapis.com. Google returned HTTP 401 `invalid_client` (“The OAuth client was not found”) when asked to refresh, so no access token or archive bytes were obtained. The earlier Windows IL2CPP build is a separate input. Keep downloads, inventories, recovered data and game-derived build outputs outside Git.
 
 ## Private intake
 
-After downloading the entire new ZIP using an authorized account, run these from the repository root. Create the private parent directory with access limited to the current user. The extraction destination must not already exist.
+From the repository root, download the entire new ZIP using the three Cloud OAuth bindings. The downloader keeps the access token in memory and verifies the Drive byte count and MD5 before publishing a private file. Create the private parent directory with access limited to the current user. The extraction destination must not already exist.
 
 ```sh
+python3 Tools/MonoAudit/download_drive.py 1YqtJTMzScDC-lDoIZw-ZBUapVjQaTHOR /private/stage/mono.zip
 python3 Tools/MonoAudit/stage_zip.py /private/stage/mono.zip /private/stage/extracted > /private/stage/zip-inventory.json
 dotnet build Tools/MonoAudit -c Release --artifacts-path /private/stage/tool-build
 dotnet /private/stage/tool-build/bin/MonoAudit/release/MonoAudit.dll "/private/stage/extracted/Schedule I" > /private/stage/assembly-inventory.json
