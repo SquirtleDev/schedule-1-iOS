@@ -1,0 +1,11 @@
+/Library/
+/Temp/
+/Logs/
+/UserSettings/
+/Build/
+/Obj/
+/Assets/Generated/
+/Assets/Generated.meta
+/Checks/bin/
+/Checks/obj/
+*.csproj.user

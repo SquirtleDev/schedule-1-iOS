@@ -1,0 +1,113 @@
+name: Dispatch Yard Unity iOS
+
+on:
+  push:
+    branches: [codex/unity-ios-prototype]
+    paths: [UnityIOSPrototype/**, .github/workflows/unity-ios-prototype.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    outputs:
+      licensed: ${{ steps.license.outputs.licensed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Test the actual Unity inventory source and original mesh files
+        run: |
+          dotnet run --project UnityIOSPrototype/Checks/YardChecks.csproj -c Release
+          python3 UnityIOSPrototype/Checks/check_models.py
+      - name: Check Unity licensing configuration
+        id: license
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          if [[ -n "$UNITY_LICENSE" || ( -n "$UNITY_SERIAL" && -n "$UNITY_EMAIL" && -n "$UNITY_PASSWORD" ) ]]; then
+            echo licensed=true >> "$GITHUB_OUTPUT"
+          else
+            echo licensed=false >> "$GITHUB_OUTPUT"
+            echo "::notice::Unity export requires a configured and valid GameCI-compatible Unity license."
+          fi
+
+  unity-export:
+    needs: validate
+    if: needs.validate.outputs.licensed == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import, validate, and export the Unity iOS player
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: 2022.3.62f2
+          projectPath: UnityIOSPrototype
+          targetPlatform: iOS
+          buildsPath: UnityBuilds
+          buildName: DispatchYard
+          buildMethod: Nightshift.UnityYard.Editor.PrototypeBuild.ExportIOS
+          versioning: None
+      - name: Validate and package the Xcode export
+        shell: bash
+        run: |
+          set -euo pipefail
+          project=$(find UnityBuilds -type d -name Unity-iPhone.xcodeproj -print -quit)
+          test -n "$project"
+          test -s "$project/project.pbxproj"
+          tar -czf "$RUNNER_TEMP/dispatch-yard-xcode.tar.gz" -C "$(dirname "$project")" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dispatch-yard-xcode
+          path: ${{ runner.temp }}/dispatch-yard-xcode.tar.gz
+          if-no-files-found: error
+
+  xcode-device:
+    needs: unity-export
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dispatch-yard-xcode
+          path: ${{ runner.temp }}/unity-export
+      - name: Compile and package ARM64 for iPhone
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/unity-export/dispatch-yard-xcode.tar.gz"
+          export_dir="$RUNNER_TEMP/unity-xcode"
+          mkdir -p "$export_dir"
+          tar -xzf "$archive" -C "$export_dir"
+          xcodebuild -version
+          xcodebuild -project "$export_dir/Unity-iPhone.xcodeproj" -scheme Unity-iPhone \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/device-build" \
+            CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=NO build
+          app=$(find "$RUNNER_TEMP/device-build/Build/Products/Release-iphoneos" -maxdepth 1 -name '*.app' -print -quit)
+          test -n "$app"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
+          xcrun lipo "$app/$executable" -verify_arch arm64
+          xcrun vtool -show-build "$app/$executable"
+          mkdir -p "$RUNNER_TEMP/package/Payload"
+          ditto "$app" "$RUNNER_TEMP/package/Payload/$(basename "$app")"
+          cd "$RUNNER_TEMP/package"
+          zip -qry DispatchYard-unsigned.ipa Payload
+          unzip -tq DispatchYard-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dispatch-yard-unsigned-ipa
+          path: ${{ runner.temp }}/package/DispatchYard-unsigned.ipa
+          if-no-files-found: error

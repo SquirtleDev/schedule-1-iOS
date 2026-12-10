@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <UnityManaged>$(UnityEditorRoot)/Data/Managed/UnityEngine</UnityManaged>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Assets/Scripts/*.cs" />
+    <Compile Include="../Assets/Editor/*.cs" />
+    <Reference Include="$(UnityManaged)/UnityEngine.dll;$(UnityManaged)/UnityEngine.CoreModule.dll;$(UnityManaged)/UnityEngine.IMGUIModule.dll;$(UnityManaged)/UnityEngine.PhysicsModule.dll;$(UnityManaged)/UnityEngine.InputLegacyModule.dll;$(UnityManaged)/UnityEngine.JSONSerializeModule.dll;$(UnityManaged)/UnityEngine.TextRenderingModule.dll;$(UnityManaged)/UnityEditor.dll;$(UnityManaged)/UnityEditor.CoreModule.dll">
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+  <Target Name="VerifyUnityReferenceRoot" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(UnityManaged)/UnityEditor.dll')" Text="Set UnityEditorRoot to the exact Unity 2022.3.62f2 Editor folder." />
+  </Target>
+</Project>
