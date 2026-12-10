@@ -1,0 +1,38 @@
+# Licensed private Mac workflow
+
+The Schedule I repository is private. GitHub Actions logs and artifacts are still readable by people with repository access. The private importer writes the original assets, project, Editor logs and unsigned build to a local directory outside the repository. The code does not upload, cache, or commit any of those files.
+
+The Google OAuth secrets configured in Codex Cloud belong to that environment. GitHub Actions cannot read them directly. The macOS preflight found all three Drive bindings absent. The Unity credentials already configured in Actions remain usable only through that environment's documented activation flow. The preflight requests activation on its own Mac and never writes an existing ULF into a different machine's license directory.
+
+## Use a private Mac from an iPhone or a Windows PC
+
+1. Connect to a Mac you or your friend controls, or an authorized dedicated cloud Mac, from the iPhone or PC using its remote desktop client. Do not use a shared public runner for the game logs. Keep at least 15 GiB free after Unity and Xcode are installed.
+2. On the Mac, install Unity Hub and sign in with the Unity account that holds the entitlement. Use Hub to activate a license **on that Mac**, then install Editor **2022.3.62f2** from the Unity Download Archive with **iOS Build Support**. Install Xcode and open it once to finish setup if you intend to link an iOS binary.
+3. On the same Mac, use normal Google Drive sign-in and download **the verified Mono ZIP** directly to a private directory. This option needs no OAuth secrets passed into a shell. An existing copy works if it matches the verified SHA-256 in the intake checkpoint. For automated download instead, configure GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN in that Mac's private process secret store and omit the archive flag. Use credentials for the same Google OAuth client and authorized account. Neither Unity nor AssetRipper receives the Google OAuth variables.
+4. Install Python 3.11 or later and AssetRipper **2.0.0** from the official release. For the ARM64 macOS archive, verify SHA-256 `237a6da404bf089c5e5c71a5a9a698c2ea580872292dfa5ce21e25fd1dbe9045` with `shasum -a 256 AssetRipper_mac_arm64.tar.xz`. If the Mac is Intel, use the x64 release and its listed SHA-256 instead.
+5. From a Terminal on the Mac, authenticate to the private GitHub repo and check out `codex/schedule-i-mono-audit`. Run the import with local paths substituted below. The work directory must be new and outside the Git checkout.
+
+```bash
+mkdir -p "$HOME/SchedulePrivate"
+chmod 700 "$HOME/SchedulePrivate"
+python3 -B Tools/MonoAudit/PrivateRunner/run_private.py \
+  --unity "/Applications/Unity/Hub/Editor/2022.3.62f2/Unity.app/Contents/MacOS/Unity" \
+  --assetripper "/path/to/AssetRipper.GUI.Free" \
+  --work "$HOME/SchedulePrivate/menu-import-1" \
+  --archive "$HOME/SchedulePrivate/mono.zip"
+```
+
+The script verifies local Unity activation before reading the game. It verifies the archive, recovers the original menu, restores the two original gameplay DLLs without changing their Unity importer metadata, and tests whether the scene opens and contains missing scripts. It prints a diagnostic summary with compiler codes and counts only. The exact messages stay in `unity-license.log`, `assetripper.log` and `unity-menu.log` inside the work directory. A successful scene import is not a render or runtime test.
+
+For a follow-up without repeating recovery, use a new work directory and supply `--project "$HOME/SchedulePrivate/menu-import-1/menu-export/ExportedProject"` instead of `--archive` and `--assetripper`. After the project imports, `--link-ios` attempts the same-host IL2CPP/Metal/ARM64 Xcode export and unsigned link. That does not sign an installable game. Keep raw logs on the Mac and share only redacted error lines or the summary.
+
+## GitHub-hosted macOS option
+
+Run 48649018572 verified the missing GitHub Drive bindings and found GameCI v4's bundled Hub installer command incompatible with the updated Unity Hub. The native Hub reported that its headless install subcommand has moved to Unity's standalone CLI. The retry uses a checksum-pinned official CLI release to install the Editor and iOS module before GameCI attempts same-host activation. These preflights never load the game.
+
+If a hosted original-data job is approved later, use a restricted GitHub environment on the private repository. Scope the three Drive secrets to that job and trusted branch, disable caches and artifact uploads, and keep raw Editor/AssetRipper/Xcode logs in the private job filesystem. Run download, extraction, reconstruction, Editor export and Xcode link on the same authorized Mac. The in-repo importer is designed for the simpler already-activated private Mac route.
+
+- [First macOS preflight](https://github.com/dracomain64n63-maker/schedule-1-iOS/actions/runs/48649018572)
+- [Mac preflight using the official Unity CLI](https://github.com/dracomain64n63-maker/schedule-1-iOS/actions/runs/48649487704)
+- [Unity Download Archive](https://unity.com/releases/editor/archive)
+- [AssetRipper 2.0.0](https://github.com/AssetRipper/AssetRipper/releases/tag/2.0.0)
