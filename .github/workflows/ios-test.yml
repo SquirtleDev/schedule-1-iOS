@@ -1,0 +1,26 @@
+name: iOS Build Environment
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ios-test:
+    runs-on: macos-latest
+    steps:
+      - name: Check macOS
+        run: sw_vers
+
+      - name: Check Xcode
+        run: xcodebuild -version
+
+      - name: Check iOS SDK
+        run: xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Test ARM64 compilation
+        run: |
+          echo 'int main(void) { return 0; }' > test.c
+          xcrun --sdk iphoneos clang \
+            -arch arm64 \
+            -miphoneos-version-min=16.0 \
+            test.c -o test-ios
+          file test-ios
