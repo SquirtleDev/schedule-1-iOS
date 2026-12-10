@@ -1,0 +1,64 @@
+name: Mono audit private Mac preflight
+
+on:
+  push:
+    branches: [codex/schedule-i-mono-audit]
+    paths:
+      - '.github/workflows/mono-audit-mac-preflight.yml'
+      - 'Tools/MonoAudit/PrivateRunner/Probe/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check the OAuth bindings without downloading the game
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+        run: |
+          python3 -B - <<'PY'
+          import os
+          import sys
+          from urllib.error import HTTPError, URLError
+          from urllib.request import Request
+          sys.path.insert(0, "Tools/MonoAudit")
+          from download_drive import DRIVE_URL, OAUTH_FIELDS, DownloadError, open_request, refresh_token
+          missing = [name for name in OAUTH_FIELDS.values() if not os.getenv(name)]
+          if missing:
+              print("Drive OAuth bindings absent from this Actions job: " + ", ".join(missing))
+          else:
+              try:
+                  token = refresh_token()
+                  url = DRIVE_URL + "1YqtJTMzScDC-lDoIZw-ZBUapVjQaTHOR?fields=size"
+                  with open_request(Request(url, headers={"Authorization": "Bearer " + token})):
+                      print("Drive OAuth refresh and private archive metadata access passed.")
+              except HTTPError as error:
+                  print(f"Drive archive metadata check returned HTTP {error.code}.")
+              except DownloadError as error:
+                  print(error)
+              except (URLError, OSError):
+                  print("Drive OAuth or metadata request failed at the network layer.")
+          PY
+      - name: Activate on this Mac and verify iOS Build Support
+        uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: 2022.3.62f2
+          projectPath: Tools/MonoAudit/PrivateRunner/Probe
+          targetPlatform: iOS
+          buildMethod: PrivateRunnerProbe.Verify
+          versioning: None
+          cacheUnityInstallationOnMac: false
