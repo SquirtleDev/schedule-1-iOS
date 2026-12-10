@@ -88,7 +88,8 @@ jobs:
           xcrun simctl launch --terminate-running-process "$phone" com.breakwaterrelay.game --scene-smoke
           sleep 8
           xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/relay-screens/district.png"
-          xcrun simctl spawn "$phone" launchctl list | rg 'UIKitApplication:com.breakwaterrelay.game'
+          xcrun simctl spawn "$phone" launchctl list > "$RUNNER_TEMP/relay-processes.txt"
+          grep -F 'UIKitApplication:com.breakwaterrelay.game' "$RUNNER_TEMP/relay-processes.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: BreakwaterRelay-simulator-screens
