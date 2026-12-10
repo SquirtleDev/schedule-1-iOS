@@ -246,8 +246,10 @@ final class HarborScene {
     }
 
     private func layGround() {
-        box(0, -0.53, 0, 205, 0.28, 205, water)
-        box(0, -0.21, -3, 55.5, 0.42, 62, asphalt)
+        box(0, -0.53, 0, 205, 0.28, 205, water).geometry?.firstMaterial =
+            texturedMaterial(color: water, variation: 11, repeats: 15, ripples: true)
+        box(0, -0.21, -3, 55.5, 0.42, 62, asphalt).geometry?.firstMaterial =
+            texturedMaterial(color: asphalt, variation: 17, repeats: 18)
         box(0, -0.1, 26.4, 54, 0.30, 2.8, concrete)
         for sign in [-1 as Float, 1] {
             box(sign * 20.5, -0.1, -2.5, 13, 0.3, 57, concrete)
@@ -296,6 +298,82 @@ final class HarborScene {
             cylinder(x, 0.40, z, radius: 0.10, height: 0.58, color: concrete)
             indicators[site] = box(x, 0.76, z, 0.34, 0.16, 0.34, amber, glow: true, bevel: 0.045)
         }
+        dockworker(at: .supply, coat: jade, cap: dark, facing: -.pi / 2)
+        dockworker(at: .clinic, coat: ice, cap: dark, facing: .pi / 2)
+        dockworker(at: .pumping, coat: rust, cap: amber, facing: -.pi / 2)
+        dockworker(at: .tower, coat: concrete, cap: jade, facing: 0)
+    }
+
+    private func texturedMaterial(color: UIColor, variation: Int, repeats: Float, ripples: Bool = false) -> SCNMaterial {
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        color.getRed(&red, green: &green, blue: &blue, alpha: nil)
+        let size = 128
+        var pixels = [UInt8](repeating: 255, count: size * size * 4)
+        var seed: UInt32 = 793
+        for y in 0..<size {
+            for x in 0..<size {
+                seed = seed &* 1_664_525 &+ 1_013_904_223
+                let grain = Int((seed >> 24) % UInt32(variation)) - variation / 2
+                let wave = ripples ? Int(8 * sin(Double(y) * 0.39 + Double(x) * 0.13)) : 0
+                let offset = grain + wave
+                let index = (y * size + x) * 4
+                pixels[index] = UInt8(clamping: Int(red * 255) + offset)
+                pixels[index + 1] = UInt8(clamping: Int(green * 255) + offset)
+                pixels[index + 2] = UInt8(clamping: Int(blue * 255) + offset)
+            }
+        }
+        let texture = SCNMaterial()
+        texture.lightingModel = .blinn
+        if let provider = CGDataProvider(data: Data(pixels) as CFData),
+           let image = CGImage(width: size, height: size, bitsPerComponent: 8, bitsPerPixel: 32,
+                               bytesPerRow: size * 4, space: CGColorSpaceCreateDeviceRGB(),
+                               bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+                               provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) {
+            texture.diffuse.contents = UIImage(cgImage: image)
+            texture.diffuse.wrapS = .repeat
+            texture.diffuse.wrapT = .repeat
+            texture.diffuse.mipFilter = .linear
+            texture.diffuse.contentsTransform = SCNMatrix4MakeScale(repeats, repeats, 1)
+        } else {
+            texture.diffuse.contents = color
+        }
+        texture.specular.contents = UIColor(white: ripples ? 0.6 : 0.15, alpha: 1)
+        return texture
+    }
+
+    private func dockworker(at site: Site, coat: UIColor, cap: UIColor, facing: Float) {
+        let (x, z) = site.location
+        let figure = SCNNode()
+        figure.position = SCNVector3(x + (site == .tower ? 1.4 : 0), 0.07, z - (site == .tower ? 0 : 1.35))
+        figure.eulerAngles.y = facing
+        scene.rootNode.addChildNode(figure)
+        let skin = UIColor(red: 0.58, green: 0.34, blue: 0.23, alpha: 1)
+
+        func part(_ x: Float, _ y: Float, _ z: Float, _ w: CGFloat, _ h: CGFloat, _ d: CGFloat,
+                  _ color: UIColor, radius: CGFloat = 0.045) {
+            let body = SCNBox(width: w, height: h, length: d, chamferRadius: radius)
+            body.firstMaterial = material(color)
+            let node = SCNNode(geometry: body)
+            node.position = SCNVector3(x, y, z)
+            figure.addChildNode(node)
+        }
+
+        for side in [-1 as Float, 1] {
+            part(side * 0.12, 0.39, 0, 0.17, 0.57, 0.22, dark)
+            part(side * 0.12, 0.11, 0.06, 0.19, 0.13, 0.29, cap)
+            part(side * 0.27, 0.97, 0, 0.14, 0.45, 0.17, coat)
+            part(side * 0.27, 0.72, 0, 0.11, 0.12, 0.12, skin)
+        }
+        part(0, 1, 0, 0.44, 0.53, 0.27, coat)
+        part(0, 1.02, 0.144, 0.28, 0.04, 0.02, amber, radius: 0)
+        part(0, 1.38, 0.02, 0.22, 0.23, 0.23, skin, radius: 0.07)
+        part(0, 1.53, 0.02, 0.28, 0.13, 0.27, cap)
+        part(0, 1.49, 0.17, 0.29, 0.035, 0.13, cap, radius: 0)
+        let breathe = SCNAction.rotateBy(x: 0, y: 0.15, z: 0, duration: 2.3)
+        breathe.timingMode = .easeInEaseOut
+        figure.runAction(.repeatForever(.sequence([breathe, breathe.reversed()])))
     }
 
     private func facade(x: Float, z: Float, width: Float, depth: Float, height: Float,

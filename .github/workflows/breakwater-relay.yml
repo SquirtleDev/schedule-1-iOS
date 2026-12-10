@@ -7,6 +7,11 @@ on:
       - 'BreakwaterRelay/**'
       - '.github/workflows/breakwater-relay.yml'
   workflow_dispatch:
+    inputs:
+      sign:
+        description: Export an Ad Hoc IPA for registered iPhones
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -47,7 +52,7 @@ jobs:
           name: BreakwaterRelay-unsigned
           path: ${{ runner.temp }}/relay-package/BreakwaterRelay-unsigned.ipa
           if-no-files-found: error
-      - name: Build and launch on an iPhone simulator
+      - name: Test touch controls and saves on an iPhone simulator
         shell: bash
         run: |
           set -euo pipefail
@@ -65,13 +70,15 @@ jobs:
           print((preferred or devices[0])["udid"])
           PY
           )
-          xcodebuild -project BreakwaterRelay/Relay.xcodeproj -scheme Relay \
-            -configuration Release -destination "platform=iOS Simulator,id=$phone" \
-            -derivedDataPath "$RUNNER_TEMP/relay-simulator" CODE_SIGNING_ALLOWED=NO build
-          xcrun simctl status_bar "$phone" clear || true
           xcrun simctl boot "$phone"
           xcrun simctl bootstatus "$phone" -b
+          xcodebuild -project BreakwaterRelay/Relay.xcodeproj -scheme Relay \
+            -configuration Release -destination "platform=iOS Simulator,id=$phone" \
+            -derivedDataPath "$RUNNER_TEMP/relay-simulator" \
+            -parallel-testing-enabled NO \
+            -resultBundlePath "$RUNNER_TEMP/RelayTouchTests.xcresult" CODE_SIGNING_ALLOWED=NO test
           app="$RUNNER_TEMP/relay-simulator/Build/Products/Release-iphonesimulator/Relay.app"
+          xcrun simctl uninstall "$phone" com.breakwaterrelay.game
           xcrun simctl install "$phone" "$app"
           mkdir -p "$RUNNER_TEMP/relay-screens"
           xcrun simctl launch "$phone" com.breakwaterrelay.game
@@ -87,3 +94,28 @@ jobs:
           name: BreakwaterRelay-simulator-screens
           path: ${{ runner.temp }}/relay-screens
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BreakwaterRelay-touch-test-results
+          path: ${{ runner.temp }}/RelayTouchTests.xcresult
+          if-no-files-found: ignore
+  signed:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.sign }}
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sign and verify an Ad Hoc IPA
+        env:
+          RELAY_SIGNING_P12: ${{ secrets.RELAY_SIGNING_P12 }}
+          RELAY_SIGNING_PASSWORD: ${{ secrets.RELAY_SIGNING_PASSWORD }}
+          RELAY_AD_HOC_PROFILE: ${{ secrets.RELAY_AD_HOC_PROFILE }}
+        run: bash BreakwaterRelay/export-ad-hoc.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BreakwaterRelay-signed-Ad-Hoc
+          path: ${{ runner.temp }}/relay-export/*.ipa
+          if-no-files-found: error
+          retention-days: 7

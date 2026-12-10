@@ -11,6 +11,17 @@
          </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
+   <TestAction buildConfiguration="Release" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB"
+      selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES">
+      <Testables>
+         <TestableReference skipped="NO">
+            <BuildableReference BuildableIdentifier="primary"
+               BlueprintIdentifier="00000000000000000000001A" BuildableName="RelayUITests.xctest"
+               BlueprintName="RelayUITests" ReferencedContainer="container:Relay.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+      </Testables>
+   </TestAction>
    <ArchiveAction buildConfiguration="Release" revealArchiveInOrganizer="NO">
    </ArchiveAction>
 </Scheme>

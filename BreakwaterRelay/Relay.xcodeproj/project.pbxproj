@@ -14,7 +14,7 @@
             productRefGroup = 000000000000000000000003;
             projectDirPath = "";
             projectRoot = "";
-            targets = (000000000000000000000006);
+            targets = (000000000000000000000006, 00000000000000000000001A);
         };
         000000000000000000000002 = {
             isa = PBXGroup;
@@ -26,13 +26,14 @@
                 000000000000000000000010,
                 000000000000000000000016,
                 000000000000000000000018,
+                00000000000000000000001B,
                 000000000000000000000003,
             );
             sourceTree = "<group>";
         };
         000000000000000000000003 = {
             isa = PBXGroup;
-            children = (000000000000000000000005);
+            children = (000000000000000000000005, 000000000000000000000024);
             name = Products;
             sourceTree = "<group>";
         };
@@ -178,6 +179,68 @@
         000000000000000000000019 = {
             isa = PBXBuildFile;
             fileRef = 000000000000000000000018;
+        };
+        00000000000000000000001A = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = 00000000000000000000001E;
+            buildPhases = (00000000000000000000001D);
+            buildRules = ();
+            dependencies = (000000000000000000000022);
+            name = RelayUITests;
+            productName = RelayUITests;
+            productReference = 000000000000000000000024;
+            productType = "com.apple.product-type.bundle.ui-testing";
+        };
+        00000000000000000000001B = {
+            isa = PBXFileReference;
+            lastKnownFileType = sourcecode.swift;
+            path = UITests/RelayUITests.swift;
+            sourceTree = "<group>";
+        };
+        00000000000000000000001C = {
+            isa = PBXBuildFile;
+            fileRef = 00000000000000000000001B;
+        };
+        00000000000000000000001D = {
+            isa = PBXSourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = (00000000000000000000001C);
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+        00000000000000000000001E = {
+            isa = XCConfigurationList;
+            buildConfigurations = (00000000000000000000001F);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+        00000000000000000000001F = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                GENERATE_INFOPLIST_FILE = YES;
+                PRODUCT_BUNDLE_IDENTIFIER = com.breakwaterrelay.game.uitests;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                TARGETED_DEVICE_FAMILY = 1;
+                TEST_TARGET_NAME = Relay;
+            };
+            name = Release;
+        };
+        000000000000000000000022 = {
+            isa = PBXTargetDependency;
+            target = 000000000000000000000006;
+            targetProxy = 000000000000000000000023;
+        };
+        000000000000000000000023 = {
+            isa = PBXContainerItemProxy;
+            containerPortal = 000000000000000000000001;
+            proxyType = 1;
+            remoteGlobalIDString = 000000000000000000000006;
+            remoteInfo = Relay;
+        };
+        000000000000000000000024 = {
+            isa = PBXFileReference;
+            explicitFileType = wrapper.cfbundle;
+            path = RelayUITests.xctest;
+            sourceTree = BUILT_PRODUCTS_DIR;
         };
     };
     rootObject = 000000000000000000000001;

@@ -15,3 +15,9 @@ Breakwater Relay is an original, offline iPhone game about rebuilding a flood-da
 The app uses SwiftUI, SceneKit with Metal, and Game Controller on iOS 16 or later. The project has no external package dependencies. The city geometry, signage, and icon are original and bundled with the app.
 
 The Breakwater Relay iOS workflow runs the campaign tests, packages an unsigned ARM64 app, and launches the title and the district on an iPhone simulator. The build artifacts are available from the workflow run. The unsigned artifact is not directly installable on a stock iPhone. Apple signing and a physical-device install, touch, controller, and performance check are separate milestones.
+
+## Signed iPhone build
+
+The workflow has an optional Ad Hoc export after the repository's default branch contains the workflow. Register the target iPhone with an active Apple Developer Program team. Create an iOS Ad Hoc profile with an explicit bundle ID for that device and the matching Apple Distribution certificate. Put the base64 PKCS#12 in the Actions secret `RELAY_SIGNING_P12`, its password in `RELAY_SIGNING_PASSWORD`, and the base64 profile in `RELAY_AD_HOC_PROFILE`. Run the workflow manually with **sign** enabled. The signed IPA artifact can be delivered with an HTTPS Ad Hoc installation manifest. The Actions ZIP is the build handoff.
+
+To verify an installed build, start the game in Airplane Mode with Wi-Fi off, finish the first contract with touch controls, close and reopen, and confirm that the next contract is active. Pair an extended gamepad and verify both sticks, site interaction, and menu selection on the phone.
