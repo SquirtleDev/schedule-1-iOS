@@ -26,6 +26,16 @@ struct VanPose: Codable, Equatable {
         x.isFinite && z.isFinite && yaw.isFinite &&
         (-26...26).contains(x) && (-32...26).contains(z) && abs(yaw) < 8
     }
+
+    func step(speed: Float, steer: Float, seconds: Float, allows: (VanPose) -> Bool) -> (pose: VanPose, blocked: Bool) {
+        let turn = max(-1, min(1, speed / 3))
+        var next = self
+        next.yaw = (yaw - steer * turn * seconds * 1.3).truncatingRemainder(dividingBy: 2 * .pi)
+        next.x -= sinf(next.yaw) * speed * seconds
+        next.z -= cosf(next.yaw) * speed * seconds
+        guard next.isValid && allows(next) else { return (self, true) }
+        return (next, false)
+    }
 }
 
 struct SaveStore {

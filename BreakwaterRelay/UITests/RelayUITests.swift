@@ -46,6 +46,19 @@ final class RelayUITests: XCTestCase {
         app.buttons["Inventory"].tap()
         let packed = app.buttons["equip-glimmer"]
         XCTAssertTrue(packed.waitForExistence(timeout: 5))
+        app.buttons["Close"].tap()
+        phone.tap()
+        app.buttons["properties"].tap()
+        app.buttons["layout-room"].tap()
+        app.buttons["Chair $8"].tap()
+        let first = app.buttons["tile-0"]
+        let second = app.buttons["tile-1"]
+        first.tap()
+        XCTAssertEqual(first.label, "chair")
+        first.tap()
+        second.tap()
+        XCTAssertEqual(second.label, "chair")
+        XCTAssertTrue(first.label.contains("Empty tile"))
         app.terminate()
 
         app.launch()

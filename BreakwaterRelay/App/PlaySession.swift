@@ -107,7 +107,8 @@ final class PlaySession: ObservableObject {
     private var ticks = 0
     private var stepDistance: Float = 0
 
-    init(defaults: UserDefaults = .standard, smoke: Bool = false, indoorSmoke: Bool = false, crewSmoke: Bool = false) {
+    init(defaults: UserDefaults = .standard, smoke: Bool = false, indoorSmoke: Bool = false,
+         crewSmoke: Bool = false, phoneSmoke: Bool = false) {
         self.defaults = defaults
         self.smoke = smoke
         let gameFiles = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -140,7 +141,7 @@ final class PlaySession: ObservableObject {
             yaw = crewSmoke ? -.pi / 2 : 0
             interior = indoorSmoke ? .room : nil
         }
-        panel = smoke ? nil : .title
+        panel = smoke ? (phoneSmoke ? .phone : nil) : .title
         updateNearby()
         applyVolumes()
     }
@@ -477,6 +478,12 @@ final class PlaySession: ObservableObject {
             return Item.allCases.filter(\.retail).map { item in
                 action("buy-\(item.rawValue)", "Buy \(item.name)", "$\(item.price) · \(campaign.amount(item)) held", .buy(item, 1))
             } + [button("trade", "Sell spare stock") { self.show(.trade) }]
+        case .site(.park):
+            return [action("wait", "Sit for 15 minutes", "Machines and appointments keep running.", .wait(15))]
+        case .site(.service):
+            return [action("spare-sleeve", "Buy a blank sleeve", "$2", .buy(.sleeve, 1))]
+        case .site(.precinct):
+            return [button("risk-board", "Read the public noticeboard") { self.show(.app(.business)) }]
         case .site(.workshop):
             let unpacked = campaign.batches.filter { !$0.automated }.map { batch in
                 action("pack-\(batch.id)", "Pack \(batch.recipe.name)", "\(batch.count) blank sleeves", .pack(batch.id))

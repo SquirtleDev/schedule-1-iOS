@@ -9,8 +9,9 @@ struct RelayApp: App {
         let arguments = ProcessInfo.processInfo.arguments
         let inside = arguments.contains("--workshop-smoke")
         let crew = arguments.contains("--crew-smoke")
-        _session = StateObject(wrappedValue: PlaySession(smoke: inside || crew || arguments.contains("--scene-smoke"),
-                                                       indoorSmoke: inside, crewSmoke: crew))
+        let phone = arguments.contains("--phone-smoke")
+        _session = StateObject(wrappedValue: PlaySession(smoke: inside || crew || phone || arguments.contains("--scene-smoke"),
+                                                       indoorSmoke: inside, crewSmoke: crew, phoneSmoke: phone))
     }
 
     var body: some Scene {
@@ -364,6 +365,15 @@ struct HarborScreen: View {
             Text("Cash $\(session.campaign.cash) · Bag \(session.campaign.bagTotal)/\(Pocket.bag.capacity)")
                 .font(.caption.monospaced()).foregroundStyle(mint)
             statusLine()
+        case .site(.park):
+            Text("The foundry stopped running years ago. The neighborhood kept its fountain.").font(.callout)
+            statusLine()
+        case .site(.service):
+            Text("Lou keeps a small stack of sleeves behind the counter. The pumps are scenery.").font(.callout)
+            statusLine()
+        case .site(.precinct):
+            Text("Public risk assessment · \(session.campaign.heat)% heat. The game clock reduces heat between sales.")
+                .font(.callout)
         case let .site(site):
             if let customer = Customer.allCases.first(where: { $0.home == site && session.campaign.orders[$0] != nil }) {
                 Text(customer.quote).font(.callout)
@@ -464,10 +474,20 @@ private struct DistrictMap: View {
         GeometryReader { scene in
             let w = scene.size.width
             let h = scene.size.height
+            let position = session.insideWorkshop ? Site.workshop.location : (session.x, session.z)
+            let player = CGPoint(x: w * mapX(position.0), y: h * mapZ(position.1))
             ZStack {
                 RoundedRectangle(cornerRadius: 9).fill(Color(red: 0.06, green: 0.12, blue: 0.16))
                 Rectangle().fill(.white.opacity(0.08)).frame(width: w * 0.14, height: h * 0.92)
                 Rectangle().fill(.white.opacity(0.08)).frame(width: w * 0.92, height: h * 0.13)
+                if let destination = session.campaign.nextOrder?.customer.home.location {
+                    Path { path in
+                        path.move(to: player)
+                        path.addLine(to: CGPoint(x: w * mapX(destination.0), y: h * mapZ(destination.1)))
+                    }
+                    .stroke(mint.opacity(0.62), style: StrokeStyle(lineWidth: 1.4, dash: [4, 4]))
+                    .allowsHitTesting(false)
+                }
                 ForEach(Site.allCases, id: \.self) { site in
                     let (x, z) = site.location
                     let isTarget = session.campaign.nextOrder?.customer.home == site
@@ -482,8 +502,7 @@ private struct DistrictMap: View {
                 Circle().strokeBorder(ink, lineWidth: 2)
                     .background(Circle().fill(.white))
                     .frame(width: 11, height: 11)
-                    .position(x: w * mapX(session.insideWorkshop ? Site.workshop.location.0 : session.x),
-                              y: h * mapZ(session.insideWorkshop ? Site.workshop.location.1 : session.z))
+                    .position(player)
             }
         }
         .accessibilityLabel("Map of the harbor district")

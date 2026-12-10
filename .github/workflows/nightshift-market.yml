@@ -98,6 +98,9 @@ jobs:
           xcrun simctl launch --terminate-running-process "$phone" com.nightshiftmarket.game --crew-smoke
           sleep 8
           xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/relay-screens/crew.png"
+          xcrun simctl launch --terminate-running-process "$phone" com.nightshiftmarket.game --phone-smoke
+          sleep 8
+          xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/relay-screens/phone.png"
           for shot in "$RUNNER_TEMP/relay-screens/"*.png; do
             width=$(sips -g pixelWidth "$shot" | awk '/pixelWidth:/ {print $2}')
             height=$(sips -g pixelHeight "$shot" | awk '/pixelHeight:/ {print $2}')

@@ -136,13 +136,9 @@ final class HarborDriver: NSObject {
     private func drive(dt: Float, steering: Float, throttle: Float) {
         let target = throttle >= 0 ? throttle * 11 : throttle * 4.2
         session.vanSpeed += (target - session.vanSpeed) * min(1, dt * 4.7)
-        let turning = max(-1, min(1, session.vanSpeed / 3))
-        var pose = session.vehicle
-        pose.yaw = (pose.yaw - steering * turning * dt * 1.3).truncatingRemainder(dividingBy: 2 * .pi)
-        pose.x -= sinf(pose.yaw) * session.vanSpeed * dt
-        pose.z -= cosf(pose.yaw) * session.vanSpeed * dt
-        if harbor.canDrive(pose) { session.vehicle = pose }
-        else { session.vanSpeed = 0 }
+        let update = session.vehicle.step(speed: session.vanSpeed, steer: steering, seconds: dt, allows: harbor.canDrive)
+        session.vehicle = update.pose
+        if update.blocked { session.vanSpeed = 0 }
         session.x = session.vehicle.x
         session.z = session.vehicle.z
         session.yaw = session.vehicle.yaw
@@ -180,6 +176,10 @@ final class HarborDriver: NSObject {
         view?.preferredFramesPerSecond = session.renderPreset == .battery ? 30 : 60
         view?.antialiasingMode = session.renderPreset == .detail ? .multisampling4X
             : (session.renderPreset == .balanced ? .multisampling2X : .none)
+        if let view {
+            let scale: CGFloat = session.renderPreset == .battery ? 0.7 : (session.renderPreset == .balanced ? 0.88 : 1)
+            view.contentScaleFactor = max(1, view.traitCollection.displayScale * scale)
+        }
         harbor.setLightingDetail(session.renderPreset)
     }
 }
@@ -265,6 +265,7 @@ final class HarborScene {
         buildDistrict()
         dressDistrict()
         buildScenery()
+        buildTownLandmarks()
         buildWorkshopInterior()
         scene.rootNode.addChildNode(fixtureNodes)
         buildStreetActivity()
@@ -746,6 +747,44 @@ final class HarborScene {
             for dz in [-0.66 as Float, 0.66] { box(x + 0.14, 0.25, z + dz, 0.52, 0.51, 0.12, dark) }
             addFootprint(x, z, 0.6, 1.96)
         }
+    }
+
+    private func buildTownLandmarks() {
+        // Distinct public landmarks break up the industrial row.
+        let grass = UIColor(red: 0.22, green: 0.36, blue: 0.22, alpha: 1)
+        let tile = UIColor(red: 0.67, green: 0.58, blue: 0.42, alpha: 1)
+        box(-20.4, 0.06, 0, 7.9, 0.12, 8.6, grass, bevel: 0.035)
+        box(-20.4, 0.13, 0.4, 7.7, 0.03, 1.42, tile)
+        box(-20.4, 0.13, 0, 1.37, 0.03, 8.57, tile)
+        for z in [-2.8 as Float, 2.72] {
+            model("CoastalFir", at: SCNVector3(-22.8, 0.12, z), yaw: z, scale: 1.01)
+            addFootprint(-22.8, z, 0.57, 0.57)
+        }
+        box(-19.5, 0.54, -2.3, 2.9, 1.08, 1.9, concrete, bevel: 0.08)
+        box(-19.5, 1.08, -2.3, 2.48, 0.05, 1.47, water)
+        cylinder(-19.5, 1.37, -2.3, radius: 0.15, height: 0.60, color: amber)
+        addFootprint(-19.5, -2.3, 2.9, 1.9)
+        sign("FOUNDRY PARK", at: SCNVector3(-16.84, 1.50, 2.5), yaw: .pi / 2, width: 2.28, color: jade)
+        box(-16.94, 0.62, 2.5, 0.16, 1.25, 0.13, dark)
+
+        let canopy = UIColor(red: 0.56, green: 0.25, blue: 0.11, alpha: 1)
+        box(20.7, 3.25, 20.8, 8, 0.35, 6.7, canopy, bevel: 0.08)
+        box(20.7, 3.002, 20.8, 8.1, 0.12, 6.8, tile)
+        for x in [18.1 as Float, 23.3] {
+            for z in [18.3 as Float, 23.2] {
+                box(x, 1.49, z, 0.27, 2.99, 0.27, concrete)
+                addFootprint(x, z, 0.27, 0.27)
+            }
+            box(x, 0.63, 20.7, 0.58, 1.25, 0.86, canopy, bevel: 0.077)
+            box(x - 0.3, 0.83, 20.7, 0.027, 0.31, 0.51, ice, glow: true)
+            addFootprint(x, 20.7, 0.58, 0.86)
+        }
+        sign("JUNIPER FUEL", at: SCNVector3(16.63, 3.28, 20.8), yaw: -.pi / 2, width: 3.05, color: amber)
+
+        facade(x: 23.0, z: -21.2, width: 5.5, depth: 6.3, height: 4.8, color: steelBlue,
+               face: -1, windowColor: ice, name: "TOWN PATROL")
+        box(19.8, 0.15, -21.1, 1.1, 0.30, 2.1, concrete, bevel: 0.035)
+        box(19.52, 0.05, -21.1, 0.53, 0.15, 2.2, concrete, bevel: 0.028)
     }
 
     private var steelBlue: UIColor { UIColor(red: 0.24, green: 0.37, blue: 0.46, alpha: 1) }

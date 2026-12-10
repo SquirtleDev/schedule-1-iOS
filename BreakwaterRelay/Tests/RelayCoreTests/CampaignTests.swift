@@ -5,7 +5,9 @@ import XCTest
 final class CampaignTests: XCTestCase {
     func testStoryRouteFromNothingThroughEightSalesToAnnex() throws {
         var game = Campaign()
-        for _ in 0..<8 { try sellToVal(&game) }
+        for _ in 0..<6 { try sellToVal(&game) }
+        try sell(&game, customer: .margo)
+        try sell(&game, customer: .dex)
         XCTAssertEqual(game.sales, 8)
         XCTAssertGreaterThanOrEqual(game.cash, Property.annex.price)
         XCTAssertNil(game.issue(.acquire(.annex)))
@@ -15,18 +17,26 @@ final class CampaignTests: XCTestCase {
     }
 
     private func sellToVal(_ game: inout Campaign) throws {
-        if game.orders[.val] == nil { game.perform(.wait(35)) }
-        XCTAssertNil(game.issue(.accept(.val)))
-        game.perform(.accept(.val))
-        if game.amount(.emberSeed) == 0 { game.perform(.buy(.emberSeed, 1)) }
-        if game.amount(.sleeve) < 2 { game.perform(.buy(.sleeve, 2 - game.amount(.sleeve))) }
-        game.perform(.start(.glimmer))
-        let batch = try XCTUnwrap(game.batches.last)
-        game.perform(.wait(10))
-        XCTAssertNil(game.issue(.pack(batch.id)))
-        game.perform(.pack(batch.id))
-        XCTAssertNil(game.issue(.deliver(.clinic, .val)))
-        game.perform(.deliver(.clinic, .val))
+        try sell(&game, customer: .val)
+    }
+
+    private func sell(_ game: inout Campaign, customer: Customer) throws {
+        if game.orders[customer] == nil { game.perform(.wait(35)) }
+        XCTAssertNil(game.issue(.accept(customer)))
+        game.perform(.accept(customer))
+        let order = try XCTUnwrap(game.orders[customer])
+        let recipe = customer.recipe
+        if game.stock(recipe, in: .bag) < order.quantity {
+            if game.amount(recipe.material) == 0 { game.perform(.buy(recipe.material, 1)) }
+            if game.amount(.sleeve) < recipe.units { game.perform(.buy(.sleeve, recipe.units - game.amount(.sleeve))) }
+            game.perform(.start(recipe))
+            let batch = try XCTUnwrap(game.batches.last)
+            game.perform(.wait(recipe.minutes))
+            XCTAssertNil(game.issue(.pack(batch.id)))
+            game.perform(.pack(batch.id))
+        }
+        XCTAssertNil(game.issue(.deliver(customer.home, customer)))
+        game.perform(.deliver(customer.home, customer))
     }
 
     func testInvalidTransfersAndBatchActionsAreAtomic() throws {
@@ -139,6 +149,17 @@ final class CampaignTests: XCTestCase {
         XCTAssertTrue(save.isValid)
         XCTAssertEqual(try JSONDecoder().decode(RunSnapshot.self, from: JSONEncoder().encode(save)), save)
         XCTAssertEqual(save.campaign.amount(.sleeve, in: .trunk), 1)
+    }
+
+    func testVehicleForwardReverseAndCollision() {
+        let start = VanPose(x: 0, z: 0, yaw: 0)
+        let forward = start.step(speed: 5, steer: 0, seconds: 0.1) { _ in true }
+        XCTAssertEqual(forward.pose.z, -0.5, accuracy: 0.001)
+        XCTAssertFalse(forward.blocked)
+        let reverse = forward.pose.step(speed: -5, steer: 0, seconds: 0.1) { _ in true }
+        XCTAssertEqual(reverse.pose, start)
+        XCTAssertTrue(start.step(speed: 5, steer: 1, seconds: 0.1) { _ in false }.blocked)
+        XCTAssertTrue(VanPose(x: 0, z: -31.9, yaw: 0).step(speed: 5, steer: 0, seconds: 0.1) { _ in true }.blocked)
     }
 
     func testAtomicSaveCorruptionBackupRecoveryAndInvalidWrite() throws {

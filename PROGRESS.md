@@ -5,8 +5,8 @@ Nightshift Market is on `codex/nightshift-rebuild`. The previous coastal game re
 ## Implemented
 
 - Fictional Glimmer and Moon Fizz production, packing, tuning, wear, inventory, storage transfers, an item catalogue, and a quick-select hotbar.
-- Customer offers, counteroffers, appointments, repeat sales, relationship effects, account transfers, income and expenses, and difficulty-based heat.
-- First-person play, a landscape phone interface, property floor plans, leased interiors with visible furnishings, and a cargo van with storage and parking.
+- Customer offers, counteroffers, appointments, repeat sales, relationship effects, conversation histories, account transfers, income and expenses, and difficulty-based heat.
+- First-person play, a landscape phone interface, property floor plans, leased interiors with visible furnishings, a cargo van with storage and parking, and a park, fuel stop, and patrol desk.
 - Staff assignment, wages, automated processing using shared storage, in-game clock, lighting changes, save recovery, mobile controls, and controller mappings.
 
 ## Continuation

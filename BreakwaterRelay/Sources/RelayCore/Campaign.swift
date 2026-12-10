@@ -1,7 +1,7 @@
 import Foundation
 
 enum Site: String, CaseIterable, Codable {
-    case workshop, supply, clinic, pumping, tower
+    case workshop, supply, clinic, pumping, tower, park, service, precinct
 
     var name: String {
         switch self {
@@ -10,6 +10,9 @@ enum Site: String, CaseIterable, Codable {
         case .clinic: "Blue Hour Motel"
         case .pumping: "Spin Cycle"
         case .tower: "Freight Annex"
+        case .park: "Foundry Park"
+        case .service: "Juniper Fuel"
+        case .precinct: "Town Patrol"
         }
     }
 
@@ -20,6 +23,9 @@ enum Site: String, CaseIterable, Codable {
         case .clinic: (-13, -10)
         case .pumping: (13, -10)
         case .tower: (0, -27)
+        case .park: (-16, 0)
+        case .service: (16, 21)
+        case .precinct: (18, -21)
         }
     }
 
@@ -30,6 +36,9 @@ enum Site: String, CaseIterable, Codable {
         case .clinic: "Val"
         case .pumping: "Margo"
         case .tower: "Dex"
+        case .park: "Park noticeboard"
+        case .service: "Lou"
+        case .precinct: "Public desk"
         }
     }
 }
@@ -207,6 +216,7 @@ struct Campaign: Codable, Equatable {
     ]
     private(set) var orders: [Customer: Order] = [:]
     private(set) var opinions: [Customer: Int] = [:]
+    private(set) var completedByCustomer: [Customer: Int] = [:]
     private(set) var lastSale: [Customer: Int] = [:]
     private(set) var batches: [Batch] = []
     private(set) var properties: [Property: [Fixture]] = [.room: []]
@@ -229,7 +239,8 @@ struct Campaign: Codable, Equatable {
     var hour: Int { minute % 1440 / 60 }
     var shopOpen: Bool { (8..<23).contains(hour) }
     var time: String { String(format: "%02d:%02d", hour, minute % 60) }
-    var storyComplete: Bool { sales >= 8 && properties[.annex] != nil }
+    var storyComplete: Bool { sales >= 8 && allCustomersServed && properties[.annex] != nil }
+    var allCustomersServed: Bool { Customer.allCases.allSatisfy { completedByCustomer[$0, default: 0] > 0 } }
     var unread: Int { orders.values.filter { !$0.read }.count }
     var bagTotal: Int { count(in: .bag) }
     var inventoryValue: Int {
@@ -239,7 +250,9 @@ struct Campaign: Codable, Equatable {
     }
     var productionSlots: Int { min(4, 1 + properties.values.flatMap { $0 }.filter { $0.kind == .station }.count) }
     var nextOrder: Order? {
-        sortedOrders.first { $0.accepted } ?? sortedOrders.first
+        sortedOrders.first { $0.accepted }
+            ?? sortedOrders.first { completedByCustomer[$0.customer, default: 0] == 0 }
+            ?? sortedOrders.first
     }
     var sortedOrders: [Order] { Customer.allCases.compactMap { orders[$0] } }
     var chapter: String {
@@ -250,7 +263,7 @@ struct Campaign: Codable, Equatable {
     }
     var objective: String {
         if storyComplete { return "The annex is yours. Keep trading, building, and hiring out deliveries." }
-        if sales >= 8 { return "Lease the Freight Annex from Phone → Properties." }
+        if sales >= 8 && allCustomersServed { return "Lease the Freight Annex from Phone → Properties." }
         if let order = nextOrder {
             if !order.accepted { return "Open the phone and accept \(order.customer.name)’s offer." }
             if stock(order.customer.recipe, in: .bag) >= order.quantity {
@@ -350,7 +363,7 @@ struct Campaign: Codable, Equatable {
     func issue(_ command: Command) -> String? {
         switch command {
         case let .buy(item, n):
-            if !shopOpen { return "Fenn’s is open 08:00–23:00. Sleep at your room to reopen it." }
+            if !shopOpen { return "Suppliers open 08:00–23:00. Sleep at your room to reach opening time." }
             guard item.retail, n > 0, n <= 10 else { return "That product isn’t on the shelf." }
             if item == .fizzDust && sales == 0 { return "Complete Val’s first order to unlock Fizz dust." }
             if cash < item.price * n { return "Not enough cash." }
@@ -488,6 +501,7 @@ struct Campaign: Codable, Equatable {
             earn(paid)
             log(customer, "Order delivered. \(customer.name) paid $\(paid).")
             sales += 1
+            completedByCustomer[customer, default: 0] += 1
             opinions[customer, default: 0] += 1 + min(1, premium)
             lastSale[customer] = minute
             heat = min(125, heat + (difficulty == .relaxed ? 6 : (difficulty == .standard ? 17 : 26)))
@@ -556,7 +570,9 @@ struct Campaign: Codable, Equatable {
     }
 
     var isValid: Bool {
-        guard cash >= 0, bank >= 0, revenue >= 0, expenses >= 0, sales >= 0, minute >= 0,
+        guard (0...100_000_000).contains(cash), (0...100_000_000).contains(bank),
+              (0...100_000_000).contains(revenue), (0...100_000_000).contains(expenses),
+              (0...1_000_000).contains(sales), minute >= 0,
               minute < 144_000_000, (0...100).contains(condition), (0...125).contains(heat),
               properties[.room] != nil, nextID > 0 else { return false }
         for pocket in Pocket.allCases {
@@ -570,6 +586,8 @@ struct Campaign: Codable, Equatable {
         let ids = batches.map(\.id) + orders.values.map(\.id) + properties.values.flatMap { $0 }.map(\.id)
             + messages.values.flatMap { $0 }.map(\.id)
         return Set(ids).count == ids.count && ids.allSatisfy { $0 > 0 && $0 < nextID }
+            && completedByCustomer.values.allSatisfy { (0...sales).contains($0) }
+            && completedByCustomer.values.reduce(0, +) == sales
             && batches.allSatisfy { (1...3).contains($0.count) }
             && orders.allSatisfy { $0.key == $0.value.customer && (1...3).contains($0.value.quantity) && $0.value.payout > 0 }
     }

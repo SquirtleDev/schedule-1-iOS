@@ -7,7 +7,7 @@ An original native iPhone crime-management game set in Bellwether. You start out
 1. Open **Phone → Messages → Val**. Accept the offer or make one counteroffer before accepting.
 2. Tap **Room 6**, start a Glimmer batch, and wait 15 game minutes. Pack the two units once the timer is ready.
 3. Use **Phone → Town map** to find Blue Hour Motel. Walk to its marker and deliver to Val.
-4. Buy supplies at Fenn’s and repeat or take orders from newly unlocked contacts. Lease the Freight Annex after expanding your business. After eight sales and the annex lease, the story concludes and trading remains open.
+4. Buy supplies at Fenn’s and repeat or take orders from newly unlocked contacts. Lease the Freight Annex after expanding your business. After eight sales, at least one delivery to each customer, and the annex lease, the story concludes and trading remains open.
 
 Use the left pad to move, the right side to look, and the on-screen action buttons to run, jump, crouch, and interact. Pair a supported controller for stick movement and controller shortcuts. Use the phone for orders, banking, properties, crew, and the map. The room menu handles production and local storage.
 
