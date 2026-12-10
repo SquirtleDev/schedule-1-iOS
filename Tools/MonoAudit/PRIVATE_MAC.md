@@ -34,13 +34,18 @@ All 31 declared built-in package IDs and versions matched the installed Unity 20
 
 The two Editor methods compiled against the exact Unity reference assemblies with zero errors. The local automation passed fixtures for activation ordering, OAuth variable isolation, the loopback AssetRipper sequence, original DLL restoration with unchanged importer metadata, and compiler-code summaries. These tests did not run the original menu.
 
-## GitHub-hosted macOS option
+## GitHub-hosted macOS workflow
 
-Run 48649018572 verified the missing GitHub Drive bindings and found GameCI v4's bundled Hub installer command incompatible with the updated Unity Hub. The native Hub reported that its headless install subcommand has moved to Unity's standalone CLI. Run 48649487704 installed the Editor and iOS module through checksum-pinned Unity CLI 1.3.0, activated Unity on that Mac through GameCI, and ran the Editor check successfully using the existing Actions Unity authentication. The OAuth probe still reported all three Google bindings absent. These preflights never loaded the game.
+Run 48649018572 found GameCI v4's bundled Hub installer command incompatible with the updated Hub. Run 48649487704 installed the Editor and iOS module through checksum-pinned Unity CLI 1.3.0, activated Unity on that Mac through GameCI, and ran the Editor check successfully. Its first attempt reported that all three Google bindings were absent. The rerun passed both the OAuth metadata check and same-machine activation using the now-configured repository secrets.
 
-For a hosted original-data job, a repository administrator can open GitHub in Safari or a desktop browser, select Settings → Environments → New environment, and create schedule-i-private. Restrict its deployment branches to codex/schedule-i-mono-audit, then add the three Google values as environment secrets. Approval rules can further restrict access where the repository plan supports them. This requires a separately reviewed job bound to that environment. The existing authentication preflight takes no environment secrets and does not download game data. Disable caches and artifact uploads and keep raw Editor/AssetRipper/Xcode logs in the private job filesystem. Run download, extraction, reconstruction, Editor export and Xcode link on the same authorized Mac. The in-repo importer is designed for the simpler already-activated private Mac route.
+The hosted original-menu job runs only in the private repository on codex/schedule-i-mono-audit. It uses read-only checkout permissions and repository OAuth secrets scoped only to the download step. It verifies the full archive in owner-only runner temporary storage. During same-machine GameCI activation, a separate child Editor performs the private import and optional link. Raw output stays in temporary files and only allowlisted diagnostics are reported. The job explicitly removes the private staging directory and has no cache or artifact uploads. A GitHub environment is not required for this branch-gated workflow.
+
+The hosted job verified the full 2,354,796,957-byte archive against both Drive metadata and the pinned SHA-256. A separate private IL scan found that the Windows Forms and Ookii.Dialogs call sites in the main gameplay assembly are confined to three desktop file-picker methods (open file, open folder and save file). Steamworks has 64 direct managed calling methods, so the original platform integration remains a separate dependency from the file-picker adapter.
+
+The hosted job provides CI diagnostics rather than a downloadable game. For a durable authorized test build, use the activated private Mac workflow above or a publisher-approved private delivery mechanism. The regular license cleanup on the hosted Mac is handled by GameCI.
 
 - [First macOS preflight](https://github.com/dracomain64n63-maker/schedule-1-iOS/actions/runs/48649018572)
 - [Mac preflight using the official Unity CLI](https://github.com/dracomain64n63-maker/schedule-1-iOS/actions/runs/48649487704)
 - [Unity Download Archive](https://unity.com/releases/editor/archive)
 - [AssetRipper 2.0.0](https://github.com/AssetRipper/AssetRipper/releases/tag/2.0.0)
+- [Hosted original menu workflow](https://github.com/dracomain64n63-maker/schedule-1-iOS/actions/runs/48652491904)
