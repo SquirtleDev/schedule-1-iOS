@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import plistlib
 import re
 import shutil
 import socket
@@ -180,7 +181,7 @@ def main():
     code = unity(args.unity.resolve(), project, "ImportOriginalMenu.Run", log, *extra)
     summary = import_status(log)
     print(json.dumps(summary, sort_keys=True))
-    if code or not summary.get("sceneResult"):
+    if code or not summary.get("sceneResult") or summary["sceneResult"]["missingScripts"]:
         return 1
     if args.link_ios:
         if not summary["xcodeExported"]:
@@ -193,7 +194,21 @@ def main():
                  "ARCHS=arm64", "ONLY_ACTIVE_ARCH=NO", "build"],
                 env=editor_env(), stdout=build_log, stderr=subprocess.STDOUT, timeout=2700)
         print("Private unsigned ARM64 build exit code:", result.returncode)
-        return int(result.returncode != 0)
+        if result.returncode:
+            return 1
+        products = work / "DerivedData/Build/Products/Release-iphoneos"
+        apps = list(products.glob("*.app"))
+        if len(apps) != 1:
+            raise RuntimeError("Expected one private iPhoneOS application bundle.")
+        with (apps[0] / "Info.plist").open("rb") as info:
+            executable = apps[0] / plistlib.load(info)["CFBundleExecutable"]
+        subprocess.run(["xcrun", "lipo", executable, "-verify_arch", "arm64"],
+                       env=editor_env(), check=True, capture_output=True)
+        platform = subprocess.check_output(["xcrun", "vtool", "-show-build", executable],
+                                           env=editor_env(), text=True)
+        if not re.search(r"^\s*platform\s+IOS\s*$", platform, flags=re.MULTILINE):
+            raise RuntimeError("The linked ARM64 executable did not report iPhoneOS.")
+        print("Verified unsigned ARM64 iPhoneOS executable in private staging.")
     return 0
 
 

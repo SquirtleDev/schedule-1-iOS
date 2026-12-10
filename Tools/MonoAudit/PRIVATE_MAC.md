@@ -13,6 +13,8 @@ The Google OAuth secrets configured in Codex Cloud belong to that environment. G
 5. From a Terminal on the Mac, authenticate to the private GitHub repo and check out `codex/schedule-i-mono-audit`. Run the import with local paths substituted below. The work directory must be new and outside the Git checkout.
 
 ```bash
+git clone --branch codex/schedule-i-mono-audit https://github.com/dracomain64n63-maker/schedule-1-iOS.git
+cd schedule-1-iOS
 mkdir -p "$HOME/SchedulePrivate"
 chmod 700 "$HOME/SchedulePrivate"
 python3 -B Tools/MonoAudit/PrivateRunner/run_private.py \
@@ -25,6 +27,12 @@ python3 -B Tools/MonoAudit/PrivateRunner/run_private.py \
 The script verifies local Unity activation before reading the game. It verifies the archive, recovers the original menu, restores the two original gameplay DLLs without changing their Unity importer metadata, and tests whether the scene opens and contains missing scripts. It prints a diagnostic summary with compiler codes and counts only. The exact messages stay in `unity-license.log`, `assetripper.log` and `unity-menu.log` inside the work directory. A successful scene import is not a render or runtime test.
 
 For a follow-up without repeating recovery, use a new work directory and supply `--project "$HOME/SchedulePrivate/menu-import-1/menu-export/ExportedProject"` instead of `--archive` and `--assetripper`. After the project imports, `--link-ios` attempts the same-host IL2CPP/Metal/ARM64 Xcode export and unsigned link. That does not sign an installable game. Keep raw logs on the Mac and share only redacted error lines or the summary.
+
+## Static checks on the recovered menu
+
+All 31 declared built-in package IDs and versions matched the installed Unity 2022.3.62f2 package metadata. The main gameplay assembly also directly references System.Windows.Forms, which was absent from both the recovered project plugins and the installed iPhoneOS engine module directory. The other unresolved names in that comparison are .NET framework references supplied through Unity's selected profile, so this check alone does not establish whether they resolve in the Editor. The package lock and rebuildable project-specific shader sources are still needed for a faithful Metal pipeline. No original Unity compiler error has been captured because the game project has yet to reach compilation on a licensed runner.
+
+The two Editor methods compiled against the exact Unity reference assemblies with zero errors. The local automation passed fixtures for activation ordering, OAuth variable isolation, the loopback AssetRipper sequence, original DLL restoration with unchanged importer metadata, and compiler-code summaries. These tests did not run the original menu.
 
 ## GitHub-hosted macOS option
 
