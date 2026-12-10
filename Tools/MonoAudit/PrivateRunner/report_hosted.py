@@ -33,4 +33,34 @@ if raw_menu_log:
     errors = [line for line in raw_menu_log.splitlines() if re.search(r"\berror CS\d+\b", line)]
     result["compilerErrorCount"] = len(errors)
     result["knownNamesInCompilerErrors"] = [name for name in known if any(name in line for line in errors)]
+    result["xcodeExportStarted"] = "PRIVATE_MENU_XCODE_EXPORT_STARTED" in raw_menu_log
+    build = re.findall(
+        r"PRIVATE_MENU_BUILD_REPORT result=(Succeeded|Failed|Cancelled|Unknown) errors=(\d+) warnings=(\d+)",
+        raw_menu_log,
+    )
+    if build:
+        status, errors, warnings = build[-1]
+        result["buildReport"] = {"result": status, "errors": int(errors), "warnings": int(warnings)}
+    patterns = {
+        "assemblyResolution": r"Failed to resolve assembly|AssemblyResolutionException|Unable to resolve reference|Could not load file or assembly",
+        "duplicateAssemblies": r"Multiple precompiled assemblies|duplicate assembly|Assembly with name .+ already exists",
+        "nativePluginImport": r"plugin .+ not compatible|libraries are not found|not a valid Mach-O|Windows native binary",
+        "shaderCompile": r"Shader error in|shader compilation failed|no supported shader|failed to compile shader",
+        "il2cpp": r"IL2CPP (?:error|failed)|il2cpp(?:\.exe)? did not run properly|Exception in IL2CPP",
+        "managedLinker": r"UnityLinker (?:failed|error)|ILLink(?:er)? failed|error IL\d+",
+        "burst": r"Burst (?:Compiler )?(?:error|failed)|error BC\d+",
+        "appleSdk": r"(?:Could not find|Unable to locate|No) (?:valid )?Xcode|iOS SDK .* not found",
+        "appIdentifier": r"(?:invalid|illegal|unsupported) (?:iOS )?(?:application|bundle) identifier",
+        "appVersion": r"(?:invalid|illegal) (?:iOS )?(?:bundle|build|application) version",
+        "unsupportedType": r"PlatformNotSupportedException|NotSupportedException",
+    }
+    result["buildCategories"] = [key for key, pattern in patterns.items()
+                                 if re.search(pattern, raw_menu_log, flags=re.IGNORECASE)]
+    result["errorCodeFamilies"] = sorted(set(re.findall(r"\berror ((?:BC|CS|IL)\d+)\b", raw_menu_log)))
+    error_lines = [
+        line for line in raw_menu_log.splitlines()
+        if re.search(r"error|failed|exception", line, flags=re.IGNORECASE)
+    ]
+    result["knownNamesInBuildErrors"] = [name for name in known if any(name in line for line in error_lines)]
+    result["errorLineCount"] = len(error_lines)
 print(json.dumps(result, sort_keys=True))

@@ -32,10 +32,17 @@ public static class ImportOriginalMenu
             throw new BuildFailedException("The private Xcode output path is missing.");
         string output = args[exportIndex + 1];
 
+        // AssetRipper preserves the Windows release label, which is not an iOS
+        // short version string. These identifiers apply only to this private build.
+        PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS, "com.monoaudit.privateoriginalmenu");
+        PlayerSettings.bundleVersion = "0.4.7";
+        PlayerSettings.iOS.buildNumber = "1";
+        PlayerSettings.iOS.targetOSVersionString = "16.0";
         PlayerSettings.SetScriptingBackend(BuildTargetGroup.iOS, ScriptingImplementation.IL2CPP);
         PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.iOS, false);
         PlayerSettings.SetGraphicsAPIs(BuildTarget.iOS, new[] { GraphicsDeviceType.Metal });
         PlayerSettings.SetArchitecture(BuildTargetGroup.iOS, 1);
+        Debug.Log("PRIVATE_MENU_XCODE_EXPORT_STARTED");
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {
             scenes = new[] { menu },
@@ -43,6 +50,7 @@ public static class ImportOriginalMenu
             locationPathName = output,
             options = BuildOptions.StrictMode
         });
+        Debug.Log($"PRIVATE_MENU_BUILD_REPORT result={report.summary.result} errors={report.summary.totalErrors} warnings={report.summary.totalWarnings}");
         if (report.summary.result != BuildResult.Succeeded ||
             !File.Exists(Path.Combine(output, "Unity-iPhone.xcodeproj", "project.pbxproj")))
             throw new BuildFailedException("Original menu iOS export failed: " + report.summary.result);
