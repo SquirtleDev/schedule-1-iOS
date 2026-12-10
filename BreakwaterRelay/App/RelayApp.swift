@@ -124,7 +124,7 @@ struct HarborScreen: View {
                     Spacer(minLength: 3)
                     VStack(alignment: .trailing, spacing: 8) {
                         if session.radioLine == nil || !session.captionsEnabled {
-                            Text(session.currentInstruction)
+                            Text(session.driving ? (session.message.isEmpty ? "Left pad steers and accelerates. Release it to brake." : session.message) : session.currentInstruction)
                                 .font(.caption.weight(.medium))
                                 .lineLimit(2)
                                 .padding(.horizontal, 11).padding(.vertical, 7)
@@ -132,10 +132,18 @@ struct HarborScreen: View {
                                 .allowsHitTesting(false)
                         }
                         HStack(spacing: 7) {
+                            if session.driving || session.nearVan {
+                                hudButton("car.fill", session.driving ? "Park van" : "Enter van") { session.toggleVan() }
+                                if !session.driving {
+                                    hudButton("shippingbox", "Van cargo") { session.show(.storage(.trunk)) }
+                                }
+                            }
+                            if !session.driving {
                             hudButton("arrow.up", "Jump") { session.jump() }
                             hudButton("arrow.down.to.line", session.crouched ? "Stand" : "Crouch") { session.crouched.toggle() }
                             hudButton(session.sprint ? "figure.walk" : "figure.run", session.sprint ? "Walk" : "Run") {
                                 session.sprint.toggle()
+                            }
                             }
                             if let nearby = session.nearby {
                                 Button {
@@ -377,6 +385,7 @@ struct HarborScreen: View {
         case .log: "Objectives"
         case .map: "Town map"
         case .controls: "Settings"
+        case .site(.workshop): session.interior?.name ?? Site.workshop.name
         case let .site(site): site.name
         case .trade: "Sell spare stock"
         case .ending: "The keys to Bellwether"

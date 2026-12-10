@@ -5,12 +5,26 @@ struct RunSnapshot: Codable, Equatable {
     var x: Float
     var z: Float
     var yaw: Float
+    var interior: Property? = nil
+    var vehicle: VanPose? = nil
 
     var isValid: Bool {
         guard x.isFinite, z.isFinite, yaw.isFinite, abs(yaw) < 1_000_000, campaign.isValid else { return false }
         let street = (-27...27).contains(x) && (-33...27).contains(z)
         let room = (55.4...64.6).contains(x) && (-4.6...5.6).contains(z)
+        if let interior, (!room || campaign.properties[interior] == nil) { return false }
+        if let vehicle, (!campaign.van || !vehicle.isValid) { return false }
         return street || room
+    }
+}
+
+struct VanPose: Codable, Equatable {
+    var x: Float = -7
+    var z: Float = 23
+    var yaw: Float = 0
+    var isValid: Bool {
+        x.isFinite && z.isFinite && yaw.isFinite &&
+        (-26...26).contains(x) && (-32...26).contains(z) && abs(yaw) < 8
     }
 }
 

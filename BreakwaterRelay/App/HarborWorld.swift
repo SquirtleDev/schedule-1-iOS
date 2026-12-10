@@ -44,6 +44,7 @@ final class HarborDriver: NSObject {
         applyRenderSettings()
         view.backgroundColor = UIColor(red: 0.095, green: 0.155, blue: 0.20, alpha: 1)
         view.isPlaying = true
+        session.canStand = { [weak harbor = self.harbor] x, z in harbor?.canWalk(x: x, z: z) == true }
         placeCamera()
         let timer = CADisplayLink(target: self, selector: #selector(frame(_:)))
         timer.add(to: .main, forMode: .common)
@@ -92,22 +93,56 @@ final class HarborDriver: NSObject {
             let stickY = filtered(pad?.leftThumbstick.yAxis.value ?? 0)
             let x = stickX == 0 ? Float(session.motion.dx) : stickX
             let y = stickY == 0 ? Float(session.motion.dy) : stickY
-            let lookX = filtered(pad?.rightThumbstick.xAxis.value ?? 0)
-            let lookY = filtered(pad?.rightThumbstick.yAxis.value ?? 0)
-            session.turn(x: lookX * dt * 2.5, y: -lookY * dt * 2)
-            let running = session.sprint || (pad?.leftShoulder.isPressed ?? false)
-            let speed: Float = session.crouched ? 3.2 : (running ? 8.8 : 5.5)
-            let pace = dt * speed * Float(session.movementSensitivity) / max(1, hypotf(x, y))
-            let sine = sinf(session.yaw)
-            let cosine = cosf(session.yaw)
-            let nextX = session.x + (cosine * x - sine * y) * pace
-            let nextZ = session.z + (-sine * x - cosine * y) * pace
-            if harbor.canWalk(x: nextX, z: session.z) { session.x = nextX }
-            if harbor.canWalk(x: session.x, z: nextZ) { session.z = nextZ }
+            if session.driving {
+                drive(dt: dt, steering: x, throttle: y)
+            } else {
+                let lookX = filtered(pad?.rightThumbstick.xAxis.value ?? 0)
+                let lookY = filtered(pad?.rightThumbstick.yAxis.value ?? 0)
+                session.turn(x: lookX * dt * 2.5, y: -lookY * dt * 2)
+                let running = session.sprint || (pad?.leftShoulder.isPressed ?? false)
+                let speed: Float = session.crouched ? 3.2 : (running ? 8.8 : 5.5)
+                let pace = dt * speed * Float(session.movementSensitivity) / max(1, hypotf(x, y))
+                let sine = sinf(session.yaw)
+                let cosine = cosf(session.yaw)
+                let nextX = session.x + (cosine * x - sine * y) * pace
+                let nextZ = session.z + (-sine * x - cosine * y) * pace
+                if canWalk(x: nextX, z: session.z) { session.x = nextX }
+                if canWalk(x: session.x, z: nextZ) { session.z = nextZ }
+            }
             session.updateNearby()
         }
         placeCamera()
         harbor.update(day: session.campaign.day, hour: session.campaign.hour, active: session.campaign.nextOrder?.customer.home)
+        harbor.updateVan(session.campaign.van ? session.vehicle : nil)
+        harbor.updateFixtures(property: session.interior, fixtures: session.interior.flatMap { session.campaign.properties[$0] } ?? [])
+    }
+
+    private func canWalk(x: Float, z: Float) -> Bool {
+        if session.campaign.van && !session.insideWorkshop {
+            let dx = x - session.vehicle.x
+            let dz = z - session.vehicle.z
+            let sine = sinf(session.vehicle.yaw)
+            let cosine = cosf(session.vehicle.yaw)
+            let width = abs(dx * cosine - dz * sine)
+            let length = abs(dx * sine + dz * cosine)
+            if width < 1.14 && length < 2.39 { return false }
+        }
+        return harbor.canWalk(x: x, z: z)
+    }
+
+    private func drive(dt: Float, steering: Float, throttle: Float) {
+        let target = throttle >= 0 ? throttle * 11 : throttle * 4.2
+        session.vanSpeed += (target - session.vanSpeed) * min(1, dt * 4.7)
+        let turning = max(-1, min(1, session.vanSpeed / 3))
+        var pose = session.vehicle
+        pose.yaw = (pose.yaw - steering * turning * dt * 1.3).truncatingRemainder(dividingBy: 2 * .pi)
+        pose.x -= sinf(pose.yaw) * session.vanSpeed * dt
+        pose.z -= cosf(pose.yaw) * session.vanSpeed * dt
+        if harbor.canDrive(pose) { session.vehicle = pose }
+        else { session.vanSpeed = 0 }
+        session.x = session.vehicle.x
+        session.z = session.vehicle.z
+        session.yaw = session.vehicle.yaw
     }
 
     private func filtered(_ input: Float) -> Float {
@@ -120,6 +155,12 @@ final class HarborDriver: NSObject {
         if session.panel == .title {
             harbor.camera.position = SCNVector3(3.5, 2.35, 22.2)
             harbor.camera.eulerAngles = SCNVector3(-0.045, 0.26, 0)
+            return
+        }
+        if session.driving {
+            harbor.camera.position = SCNVector3(session.x - sinf(session.yaw) * 1.36, 2.05,
+                                                session.z - cosf(session.yaw) * 1.36)
+            harbor.camera.eulerAngles = SCNVector3(-0.085, session.yaw, 0)
             return
         }
         harbor.camera.position = SCNVector3(session.x, (session.crouched ? 1.15 : 1.7) + session.jumpHeight, session.z)
@@ -149,6 +190,11 @@ final class HarborScene {
     private var activeSite: Site?
     private var indicators: [Site: SCNNode] = [:]
     private var models: [String: SCNNode] = [:]
+    private var van: SCNNode?
+    private let fixtureNodes = SCNNode()
+    private var fixtureFootprints: [Footprint] = []
+    private var presentedProperty: Property?
+    private var presentedFixtures: [Fixture] = []
 
     private struct ModelSurface: Decodable {
         let slot: String
@@ -217,6 +263,8 @@ final class HarborScene {
         dressDistrict()
         buildScenery()
         buildWorkshopInterior()
+        scene.rootNode.addChildNode(fixtureNodes)
+        buildStreetActivity()
         update(day: 1, hour: 8, active: .clinic)
     }
 
@@ -224,8 +272,85 @@ final class HarborScene {
         let street = x >= -27 && x <= 27 && z >= -33 && z <= 27
         let workshop = x >= 55.4 && x <= 64.6 && z >= -4.6 && z <= 5.6
         guard street || workshop else { return false }
-        return !footprints.contains {
+        let obstacles = workshop ? footprints + fixtureFootprints : footprints
+        return !obstacles.contains {
             abs(x - $0.x) < $0.width / 2 + 0.34 && abs(z - $0.z) < $0.depth / 2 + 0.34
+        }
+    }
+
+    func canDrive(_ pose: VanPose) -> Bool {
+        guard pose.isValid else { return false }
+        let sine = sinf(pose.yaw)
+        let cosine = cosf(pose.yaw)
+        for x in [-0.87 as Float, 0, 0.87] {
+            for z in [-2.1 as Float, 0, 2.1] {
+                if !canWalk(x: pose.x + x * cosine + z * sine, z: pose.z - x * sine + z * cosine) { return false }
+            }
+        }
+        return true
+    }
+
+    func updateVan(_ pose: VanPose?) {
+        guard let pose else { van?.isHidden = true; return }
+        if van == nil, let vehicle = model("UtilityPickup", at: SCNVector3(pose.x, 0.07, pose.z)) {
+            let roof = box(0, 1.61, -1.13, 1.58, 0.71, 1.84, steelBlue, bevel: 0.075)
+            roof.removeFromParentNode()
+            vehicle.addChildNode(roof)
+            for side in [-1 as Float, 1] {
+                let trim = box(side * 0.79, 1.81, -1.13, 0.018, 0.11, 1.78, amber)
+                trim.removeFromParentNode()
+                vehicle.addChildNode(trim)
+            }
+            van = vehicle
+        }
+        van?.isHidden = false
+        // The authored headlamps point toward local +Z.
+        van?.position = SCNVector3(pose.x, 0.07, pose.z)
+        van?.eulerAngles.y = pose.yaw + .pi
+    }
+
+    func updateFixtures(property: Property?, fixtures: [Fixture]) {
+        guard property != presentedProperty || fixtures != presentedFixtures else { return }
+        presentedProperty = property
+        presentedFixtures = fixtures
+        fixtureNodes.childNodes.forEach { $0.removeFromParentNode() }
+        fixtureFootprints.removeAll()
+        guard let property else { return }
+        for fixture in fixtures {
+            let spacing: Float = property.grid == 3 ? 1.35 : 1.0
+            let x = 60 + (Float(fixture.x) - Float(property.grid - 1) / 2) * spacing
+            let z = -0.95 + Float(fixture.y) * spacing
+            let node: SCNNode?
+            switch fixture.kind {
+            case .station:
+                node = model("RelayBench", at: SCNVector3(x, 0, z), scale: 0.61)
+            case .locker:
+                node = box(x, 0.72, z, 0.75, 1.44, 0.62, steelBlue, bevel: 0.048)
+            case .chair:
+                node = box(x, 0.24, z, 0.54, 0.48, 0.54, rust, bevel: 0.073)
+            }
+            if let node {
+                node.removeFromParentNode()
+                fixtureNodes.addChildNode(node)
+                node.eulerAngles.y = Float(fixture.turns) * .pi / 2
+            }
+            let size: Float = fixture.kind == .station ? 1.15 : 0.73
+            fixtureFootprints.append(.init(x: x, z: z, width: size, depth: 0.73))
+        }
+    }
+
+    private func buildStreetActivity() {
+        if let truck = model("UtilityPickup", at: SCNVector3(-30, -0.01, -38), yaw: .pi / 2, scale: 0.95) {
+            let across = SCNAction.move(to: SCNVector3(30, -0.01, -38), duration: 16)
+            let restart = SCNAction.move(to: SCNVector3(-30, -0.01, -38), duration: 0)
+            truck.runAction(.repeatForever(.sequence([across, .wait(duration: 9), restart])))
+        }
+        for (x, coat) in [(-7.7 as Float, amber), (7.8, ice)] {
+            guard let walker = model("RelayCrew", at: SCNVector3(x, 0.06, 6), yaw: .pi, trim: coat) else { continue }
+            let go = SCNAction.move(to: SCNVector3(x, 0.06, -8), duration: 12.4)
+            let returnWalk = SCNAction.move(to: SCNVector3(x, 0.06, 6), duration: 12.4)
+            let turn = SCNAction.rotateBy(x: 0, y: .pi, z: 0, duration: 0.6)
+            walker.runAction(.repeatForever(.sequence([go, .wait(duration: 6), turn, returnWalk, .wait(duration: 3), turn])))
         }
     }
 

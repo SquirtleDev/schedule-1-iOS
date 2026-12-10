@@ -72,6 +72,9 @@ final class PlaySession: ObservableObject {
     @Published private(set) var layoutKind = Fixture.Kind.station
     @Published private(set) var layoutFixture: Int?
     @Published private(set) var jumpHeight: Float = 0
+    @Published private(set) var nearVan = false
+    @Published private(set) var driving = false
+    @Published private(set) var interior: Property?
     @Published var crouched = false
     @Published var sprint = false
     @Published private(set) var lookSensitivity: Double {
@@ -83,6 +86,9 @@ final class PlaySession: ObservableObject {
     var z: Float = 12.4
     var yaw: Float = 0
     var pitch: Float = -0.06
+    var vehicle = VanPose()
+    var vanSpeed: Float = 0
+    var canStand: ((Float, Float) -> Bool)?
 
     private let defaults: UserDefaults
     private let store: SaveStore
@@ -117,12 +123,15 @@ final class PlaySession: ObservableObject {
         activeItem = defaults.string(forKey: "market-active-item").flatMap(Item.init(rawValue:))
         if let saved {
             x = saved.snapshot.x; z = saved.snapshot.z; yaw = saved.snapshot.yaw
+            interior = saved.snapshot.interior ?? (x > 45 ? .room : nil)
+            vehicle = saved.snapshot.vehicle ?? VanPose()
             if saved.recovered { message = "Restored the last good backup." }
         }
         if smoke {
             x = indoorSmoke ? 60 : (crewSmoke ? 10.6 : 0)
             z = indoorSmoke ? 5 : (crewSmoke ? 8.65 : 24)
             yaw = crewSmoke ? -.pi / 2 : 0
+            interior = indoorSmoke ? .room : nil
         }
         panel = smoke ? nil : .title
         updateNearby()
@@ -188,12 +197,14 @@ final class PlaySession: ObservableObject {
     }
 
     func jump() {
-        if panel == nil && jumpTime == nil && !crouched { jumpTime = 0 }
+        if panel == nil && jumpTime == nil && !crouched && !driving { jumpTime = 0 }
     }
 
     func interact() {
         if panel != nil {
             activateSelection()
+        } else if driving || (nearVan && nearby == nil) {
+            toggleVan()
         } else if let nearby {
             show(.site(nearby))
         }
@@ -207,6 +218,7 @@ final class PlaySession: ObservableObject {
         case .app, .map: show(.phone)
         case .conversation: show(.app(.inbox))
         case .layout: show(.app(.properties))
+        case .storage(.trunk): show(nil)
         case .storage: show(.site(.workshop))
         case .reset: show(.title)
         case nil: show(.pause)
@@ -215,13 +227,19 @@ final class PlaySession: ObservableObject {
     }
 
     func turn(x deltaX: Float, y deltaY: Float) {
-        guard panel == nil else { return }
+        guard panel == nil, !driving else { return }
         yaw = (yaw - deltaX * Float(lookSensitivity)).truncatingRemainder(dividingBy: 2 * .pi)
         let sign: Float = invertLook ? -1 : 1
         pitch = max(-0.94, min(0.94, pitch - sign * deltaY * Float(lookSensitivity)))
     }
 
     func updateNearby() {
+        let vanClose = campaign.van && !insideWorkshop && hypotf(vehicle.x - x, vehicle.z - z) < 3.8
+        if vanClose != nearVan { nearVan = vanClose }
+        if driving {
+            if nearby != nil { nearby = nil }
+            return
+        }
         if insideWorkshop {
             if nearby != .workshop { nearby = .workshop }
             return
@@ -236,7 +254,11 @@ final class PlaySession: ObservableObject {
     func save() {
         guard !smoke, runStarted else { return }
         do {
-            try store.write(RunSnapshot(campaign: campaign, x: x, z: z, yaw: yaw))
+            let curb = driving ? exitPoint() : nil
+            let safeX = driving ? (curb?.0 ?? -13) : x
+            let safeZ = driving ? (curb?.1 ?? 12.4) : z
+            try store.write(RunSnapshot(campaign: campaign, x: safeX, z: safeZ, yaw: yaw,
+                                        interior: interior, vehicle: campaign.van ? vehicle : nil))
             if !hasSave { hasSave = true }
         } catch {
             message = "Save failed. Your last valid save was preserved."
@@ -248,6 +270,9 @@ final class PlaySession: ObservableObject {
         campaign = Campaign()
         campaign.perform(.setDifficulty(selectedDifficulty))
         runStarted = true
+        driving = false
+        vehicle = VanPose()
+        interior = nil
         x = -13; z = 12.4; yaw = 0; pitch = -0.06
         message = "New message from Val."
         updateNearby()
@@ -284,15 +309,53 @@ final class PlaySession: ObservableObject {
         }
     }
 
-    private func moveThroughWorkshopDoor() {
+    private func moveThroughWorkshopDoor(_ property: Property = .room) {
         let leaving = insideWorkshop
-        x = leaving ? -13 : 60
-        z = leaving ? 12.4 : 5.0
+        let exit: (Float, Float)
+        switch interior ?? property {
+        case .room: exit = (-13, 12.4)
+        case .backroom: exit = (13, -7.8)
+        case .annex: exit = (0, -24.8)
+        }
+        interior = leaving ? nil : property
+        x = leaving ? exit.0 : 60
+        z = leaving ? exit.1 : 5.0
         yaw = 0; pitch = -0.035
         sprint = false; crouched = false
         show(nil)
         updateNearby()
         save()
+    }
+
+    private func exitPoint() -> (Float, Float)? {
+        let sideX = cosf(vehicle.yaw) * 1.6
+        let sideZ = -sinf(vehicle.yaw) * 1.6
+        let frontX = sinf(vehicle.yaw) * 2.7
+        let frontZ = cosf(vehicle.yaw) * 2.7
+        let checks = [(sideX, sideZ), (-sideX, -sideZ), (frontX, frontZ), (-frontX, -frontZ)]
+        return checks.map { (vehicle.x + $0.0, vehicle.z + $0.1) }
+            .first(where: { canStand?($0.0, $0.1) == true })
+    }
+
+    func toggleVan() {
+        if driving {
+            guard abs(vanSpeed) < 1.1 else { message = "Slow down before parking."; return }
+            guard let curb = exitPoint() else { message = "Move away from the wall before parking."; return }
+            driving = false
+            x = curb.0; z = curb.1
+            yaw = vehicle.yaw
+            pitch = -0.06
+            updateNearby()
+            save()
+        } else if nearVan {
+            driving = true
+            message = ""
+            vanSpeed = 0
+            crouched = false
+            x = vehicle.x; z = vehicle.z; yaw = vehicle.yaw
+            pitch = -0.06
+            updateNearby()
+        }
     }
 
     private func button(_ id: String, _ title: String, _ detail: String = "", select: @escaping () -> Void) -> Choice {
@@ -390,16 +453,20 @@ final class PlaySession: ObservableObject {
                 button("workshop-door", insideWorkshop ? "Return to the street" : "Enter Room 6") { self.moveThroughWorkshopDoor() },
                 button("stash", "Room storage") { self.show(.storage(.stash)) },
                 button("ground", "Floor crate", "Drop or collect items at this location.") { self.show(.storage(.ground)) },
-                button("trunk", "Vehicle cargo", "Available after buying the van.") { self.show(.storage(.trunk)) },
                 action("service", "Service machine", "$8", .service),
                 action("tune", "Tune machine", "$44 · faster and better-quality stock", .tune),
                 action("rest", "Sleep until 8 a.m.", "Accept only orders you can finish before sleeping.", .rest)
             ]
         case let .site(site):
-            return Customer.allCases.filter { $0.home == site && campaign.orders[$0] != nil }.flatMap { customer in
+            let customers = Customer.allCases.filter { $0.home == site && campaign.orders[$0] != nil }.flatMap { customer in
                 [action("deliver", "Deliver to \(customer.name)", customer.quote, .deliver(site, customer)),
                  button("talk", "Talk to \(customer.name)") { self.conversation(customer) }]
             }
+            let property: Property? = site == .pumping ? .backroom : (site == .tower ? .annex : nil)
+            if let property, campaign.properties[property] != nil {
+                return customers + [button("door", "Enter \(property.name)") { self.moveThroughWorkshopDoor(property) }]
+            }
+            return customers
         }
     }
 
@@ -438,7 +505,7 @@ final class PlaySession: ObservableObject {
         case .bank:
             return [action("deposit", "Deposit $10", "", .deposit(10)), action("withdraw", "Withdraw $10", "", .withdraw(10))]
         case .business:
-            return [action("van", "Buy cargo van", "$120 · adds 55 units of cargo storage at Room 6", .purchaseVan)]
+            return [action("van", "Buy cargo van", "$120 · parks by the waterfront and holds 55 items", .purchaseVan)]
         case .crew:
             return [
                 action("hire", "Hire June", "$55 plus $12 a day", .hire),

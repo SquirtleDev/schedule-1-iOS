@@ -268,6 +268,7 @@ struct Campaign: Codable, Equatable {
     private mutating func change(_ item: Item, in pocket: Pocket, by value: Int) {
         let quantity = amount(item, in: pocket) + value
         inventory[pocket, default: [:]][item] = quantity == 0 ? nil : quantity
+        if inventory[pocket]?.isEmpty == true { inventory.removeValue(forKey: pocket) }
     }
     private mutating func charge(_ value: Int) { cash -= value; expenses += value }
     private mutating func earn(_ value: Int) { cash += value; revenue += value }
