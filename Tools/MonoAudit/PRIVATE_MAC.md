@@ -44,6 +44,8 @@ The hosted job verified the full 2,354,796,957-byte archive against both Drive m
 
 The first hosted run recovered the original menu and opened it in the licensed Editor. Unity reported 25 roots, zero missing scripts, zero C# compiler errors, and no package-resolution error. The iOS export did not produce an Xcode project. The filtered diagnostics in that revision did not identify the cause. The follow-up gives the trial a numeric iOS bundle version and explicit application ID, and reports Unity BuildReport counts and allowlisted failure categories.
 
+A private cross-reference scan of the recovered menu found 20,193 external GUID occurrences with 729 local asset GUIDs and two Unity built-ins. It found no unresolved external GUID in that scan. The 107 directly referenced materials include 105 pointing to 12 exported compiled shader objects and two using Unity built-ins. Four of those 12 shader names match candidate stock URP source declarations and are referenced by 84 materials. Six carry Shader Graph names. The recovered shader folder contains no loose ShaderLab source files. Exact shader revisions, keyword variants and Metal output still require validation.
+
 The hosted job provides CI diagnostics rather than a downloadable game. For a durable authorized test build, use the activated private Mac workflow above or a publisher-approved private delivery mechanism. The regular license cleanup on the hosted Mac is handled by GameCI.
 
 - [First macOS preflight](https://github.com/dracomain64n63-maker/schedule-1-iOS/actions/runs/48649018572)
