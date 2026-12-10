@@ -4,7 +4,7 @@ The new Drive ID is 1YqtJTMzScDC-lDoIZw-ZBUapVjQaTHOR. OAuth refresh and the com
 
 The [Unity export checkpoint](UNITY_EXPORT.md) covers the fixture build, original menu export, shader sources and Mono diagnosis. The [native path checkpoint](NATIVE_PATHS.md) records reflection-only loading, the minimal AOT reproducer and the stock Apple import audit.
 
-For the activated Mac workflow, see [the private Mac runbook](PRIVATE_MAC.md).
+For the activated Mac workflow, see [the private Mac runbook](PRIVATE_MAC.md). Resume the hosted work at [the hosted continuation checkpoint](HOSTED_CONTINUATION.md).
 
 ## Private intake
 

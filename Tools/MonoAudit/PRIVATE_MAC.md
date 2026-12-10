@@ -46,6 +46,8 @@ The first hosted run recovered the original menu and opened it in the licensed E
 
 A private cross-reference scan of the recovered menu found 20,193 external GUID occurrences with 729 local asset GUIDs and two Unity built-ins. It found no unresolved external GUID in that scan. The 107 directly referenced materials include 105 pointing to 12 exported compiled shader objects and two using Unity built-ins. Four of those 12 shader names match candidate stock URP source declarations and are referenced by 84 materials. Six carry Shader Graph names. The recovered shader folder contains no loose ShaderLab source files. Exact shader revisions, keyword variants and Metal output still require validation.
 
+The retry reproduced the successful original menu import and isolated the export failure to assembly resolution. See the [hosted continuation checkpoint](HOSTED_CONTINUATION.md) for the exact filtered result and the next targeted diagnostic.
+
 The hosted job provides CI diagnostics rather than a downloadable game. For a durable authorized test build, use the activated private Mac workflow above or a publisher-approved private delivery mechanism. The regular license cleanup on the hosted Mac is handled by GameCI.
 
 - [First macOS preflight](https://github.com/dracomain64n63-maker/schedule-1-iOS/actions/runs/48649018572)
