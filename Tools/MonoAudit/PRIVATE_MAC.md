@@ -42,6 +42,8 @@ The hosted original-menu job runs only in the private repository on codex/schedu
 
 The hosted job verified the full 2,354,796,957-byte archive against both Drive metadata and the pinned SHA-256. A separate private IL scan found that the Windows Forms and Ookii.Dialogs call sites in the main gameplay assembly are confined to three desktop file-picker methods (open file, open folder and save file). Steamworks has 64 direct managed calling methods, so the original platform integration remains a separate dependency from the file-picker adapter.
 
+The first hosted run recovered the original menu and opened it in the licensed Editor. Unity reported 25 roots, zero missing scripts, zero C# compiler errors, and no package-resolution error. The iOS export did not produce an Xcode project. The filtered diagnostics in that revision did not identify the cause. The follow-up gives the trial a numeric iOS bundle version and explicit application ID, and reports Unity BuildReport counts and allowlisted failure categories.
+
 The hosted job provides CI diagnostics rather than a downloadable game. For a durable authorized test build, use the activated private Mac workflow above or a publisher-approved private delivery mechanism. The regular license cleanup on the hosted Mac is handled by GameCI.
 
 - [First macOS preflight](https://github.com/dracomain64n63-maker/schedule-1-iOS/actions/runs/48649018572)
@@ -49,3 +51,4 @@ The hosted job provides CI diagnostics rather than a downloadable game. For a du
 - [Unity Download Archive](https://unity.com/releases/editor/archive)
 - [AssetRipper 2.0.0](https://github.com/AssetRipper/AssetRipper/releases/tag/2.0.0)
 - [Hosted original menu workflow](https://github.com/dracomain64n63-maker/schedule-1-iOS/actions/runs/48652491904)
+- [Hosted menu export diagnostic retry](https://github.com/dracomain64n63-maker/schedule-1-iOS/actions/runs/48655621290)
