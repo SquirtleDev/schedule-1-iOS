@@ -2,6 +2,8 @@
 
 The new Drive ID is 1YqtJTMzScDC-lDoIZw-ZBUapVjQaTHOR. OAuth refresh and the complete verified download succeeded after the credentials were updated. The [verified archive checkpoint](VERIFIED_MONO.md) records the results. Keep downloads, inventories, recovered data and game-derived build outputs outside Git.
 
+The [Unity export checkpoint](UNITY_EXPORT.md) covers the fixture build, original menu export, shader sources and Mono diagnosis.
+
 ## Private intake
 
 From the repository root, download the entire new ZIP using the three Cloud OAuth bindings. The downloader keeps the access token in memory and verifies the Drive byte count and MD5 before publishing a private file. Create the private parent directory with access limited to the current user. The extraction destination must not already exist.
