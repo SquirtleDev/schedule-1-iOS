@@ -1,28 +1,21 @@
-name: Cpp2IL Setup
+name: Cpp2IL Analysis
 
 on:
   workflow_dispatch:
 
 jobs:
-  setup:
+  analysis:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Get available Cpp2IL releases
+      - name: Download Cpp2IL
         run: |
-          curl -fsSL \
-            https://api.github.com/repos/SamboyCoding/Cpp2IL/releases \
-            -o releases.json
+          curl -fL \
+            https://github.com/SamboyCoding/Cpp2IL/releases/download/2022.1.0-pre-release.21/Cpp2IL-2022.1.0-pre-release.21-Linux \
+            -o cpp2il
 
-          python3 - <<'PY'
-          import json
+          chmod +x cpp2il
 
-          with open("releases.json") as f:
-              releases = json.load(f)
-
-          for release in releases[:5]:
-              print("Release:", release["tag_name"])
-              for asset in release["assets"]:
-                  print("  ", asset["name"])
-                  print("  ", asset["browser_download_url"])
-          PY
+      - name: Run Cpp2IL
+        run: |
+          ./cpp2il --help
