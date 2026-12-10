@@ -10,8 +10,13 @@ struct RelayApp: App {
         let inside = arguments.contains("--workshop-smoke")
         let crew = arguments.contains("--crew-smoke")
         let phone = arguments.contains("--phone-smoke")
-        _session = StateObject(wrappedValue: PlaySession(smoke: inside || crew || phone || arguments.contains("--scene-smoke"),
-                                                       indoorSmoke: inside, crewSmoke: crew, phoneSmoke: phone))
+        #if targetEnvironment(simulator)
+        let route = arguments.contains("--route-smoke")
+        #else
+        let route = false
+        #endif
+        _session = StateObject(wrappedValue: PlaySession(smoke: inside || crew || phone || route || arguments.contains("--scene-smoke"),
+                                                       indoorSmoke: inside, crewSmoke: crew, phoneSmoke: phone, routeSmoke: route))
     }
 
     var body: some Scene {
@@ -369,7 +374,7 @@ struct HarborScreen: View {
             Text("The foundry stopped running years ago. The neighborhood kept its fountain.").font(.callout)
             statusLine()
         case .site(.service):
-            Text("Lou keeps a small stack of sleeves behind the counter. The pumps are scenery.").font(.callout)
+            Text("Blank sleeves at Lou’s counter. Cash only.").font(.callout)
             statusLine()
         case .site(.precinct):
             Text("Public risk assessment · \(session.campaign.heat)% heat. The game clock reduces heat between sales.")
@@ -464,6 +469,7 @@ private struct MovePad: View {
         .onDisappear { change(.zero) }
         .accessibilityLabel("Movement pad")
         .accessibilityHint("Drag to walk")
+        .accessibilityIdentifier("movement-pad")
     }
 }
 

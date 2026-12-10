@@ -108,7 +108,7 @@ final class PlaySession: ObservableObject {
     private var stepDistance: Float = 0
 
     init(defaults: UserDefaults = .standard, smoke: Bool = false, indoorSmoke: Bool = false,
-         crewSmoke: Bool = false, phoneSmoke: Bool = false) {
+         crewSmoke: Bool = false, phoneSmoke: Bool = false, routeSmoke: Bool = false) {
         self.defaults = defaults
         self.smoke = smoke
         let gameFiles = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -135,7 +135,12 @@ final class PlaySession: ObservableObject {
             vehicle = saved.snapshot.vehicle ?? VanPose()
             if saved.recovered { message = "Restored the last good backup." }
         }
-        if smoke {
+        if routeSmoke {
+            campaign.perform(.accept(.val))
+            campaign.perform(.start(.glimmer))
+            campaign.perform(.wait(10))
+            if let batch = campaign.batches.first { campaign.perform(.pack(batch.id)) }
+        } else if smoke {
             x = indoorSmoke ? 60 : (crewSmoke ? 10.6 : 0)
             z = indoorSmoke ? 5 : (crewSmoke ? 8.65 : 24)
             yaw = crewSmoke ? -.pi / 2 : 0
