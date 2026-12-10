@@ -76,28 +76,25 @@ struct HarborScreen: View {
             VStack {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
-                        label("SHIFT \(session.campaign.day)  /  HARBOR DISTRICT")
+                        label("DAY \(session.campaign.day) · \(session.campaign.time) / BELLWETHER")
                             .foregroundStyle(mint)
-                        Text(session.campaign.contract?.title ?? "The harbor is open")
-                            .font(.system(.headline, design: .rounded))
-                        if let contract = session.campaign.contract {
-                            Text("\(session.campaign.products[contract.product, default: 0])/\(contract.quantity) \(contract.product.name)  ·  \(contract.site.name)")
-                                .font(.caption).foregroundStyle(.white.opacity(0.75))
-                        }
+                        Text(session.campaign.chapter).font(.system(.headline, design: .rounded))
+                        Text("Bag \(session.campaign.bagTotal)/\(Pocket.bag.capacity)  ·  Heat \(session.campaign.heat)%")
+                            .font(.caption).foregroundStyle(.white.opacity(0.75))
                     }
                     .padding(.horizontal, 12).padding(.vertical, 9)
                     .background(ink.opacity(0.84), in: RoundedRectangle(cornerRadius: 12))
                     .allowsHitTesting(false)
                     Spacer()
                     HStack(spacing: 7) {
-                        Text("\(session.campaign.cash) CR")
+                        Text("$\(session.campaign.cash)")
                             .font(.system(.subheadline, design: .monospaced).weight(.bold))
                             .foregroundStyle(gold)
                             .padding(9)
                             .background(ink.opacity(0.84), in: RoundedRectangle(cornerRadius: 10))
                             .allowsHitTesting(false)
-                        hudButton("map", "District map") { session.show(.map) }
-                        hudButton("list.bullet.rectangle", "Logbook") { session.show(.log) }
+                        hudButton("backpack", "Inventory") { session.show(.bag) }
+                        hudButton(session.campaign.unread > 0 ? "phone.badge.waveform" : "phone", "Phone") { session.show(.phone) }
                         hudButton("pause.fill", "Pause") { session.show(.pause) }
                     }
                 }
@@ -115,9 +112,19 @@ struct HarborScreen: View {
                 HStack(alignment: .bottom, spacing: 14) {
                     MovePad { session.motion = $0 }
                     Spacer()
+                    HStack(spacing: 4) {
+                        ForEach(session.hotbar) { item in
+                            Button { session.selectItem(item) } label: {
+                                Image(systemName: item.icon).font(.caption).frame(width: 28, height: 29)
+                                    .background(item == session.activeItem ? mint.opacity(0.55) : ink.opacity(0.87),
+                                                in: RoundedRectangle(cornerRadius: 6))
+                            }.buttonStyle(.plain).accessibilityLabel(item.name)
+                        }
+                    }
+                    Spacer(minLength: 3)
                     VStack(alignment: .trailing, spacing: 8) {
                         if session.radioLine == nil || !session.captionsEnabled {
-                            Text(session.campaign.stage == 0 ? session.currentInstruction : session.message)
+                            Text(session.currentInstruction)
                                 .font(.caption.weight(.medium))
                                 .lineLimit(2)
                                 .padding(.horizontal, 11).padding(.vertical, 7)
@@ -125,6 +132,8 @@ struct HarborScreen: View {
                                 .allowsHitTesting(false)
                         }
                         HStack(spacing: 7) {
+                            hudButton("arrow.up", "Jump") { session.jump() }
+                            hudButton("arrow.down.to.line", session.crouched ? "Stand" : "Crouch") { session.crouched.toggle() }
                             hudButton(session.sprint ? "figure.walk" : "figure.run", session.sprint ? "Walk" : "Run") {
                                 session.sprint.toggle()
                             }
@@ -188,9 +197,11 @@ struct HarborScreen: View {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 8) {
                                 panelDetails(panel)
-                                ForEach(Array(session.choices.enumerated()), id: \.element.id) { index, choice in
-                                    row(choice, selected: session.controllerConnected && index == session.selection)
-                                        .id(index)
+                                if panel != .phone {
+                                    ForEach(Array(session.choices.enumerated()), id: \.element.id) { index, choice in
+                                        row(choice, selected: session.controllerConnected && index == session.selection)
+                                            .id(index)
+                                    }
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -241,78 +252,118 @@ struct HarborScreen: View {
     @ViewBuilder private func panelDetails(_ panel: Panel) -> some View {
         switch panel {
         case .title:
-            Text("The coast went dark in one night. Take the workshop keys, keep your neighbors supplied through the next storm, and bring the ferry home.")
-                .font(.callout).foregroundStyle(.white.opacity(0.80))
-                .padding(.bottom, 4)
+            Text("A motel key. Twenty-six dollars. An offer from a stranger. Build your underground operation in Bellwether.")
+                .font(.callout).foregroundStyle(.white.opacity(0.80)).padding(.bottom, 4)
         case .ending:
-            Text("The outer channel is lit. The ferry crews can see the coast, the clinic is open, and the neighborhood has a name for the signal: yours.")
+            Text("June pulled the annex door open at sunrise. Eight sales got you here. What you put on those shelves next is up to you.")
                 .font(.callout)
-            Text("Shift \(session.campaign.day)  ·  \(session.campaign.reputation) reputation  ·  \(session.campaign.cash) credits")
-                .font(.caption.monospaced()).foregroundStyle(mint)
         case .pause:
-            Text("Your route and workshop are saved as you play.").font(.caption)
+            Text("Manual saves and autosaves preserve your business and location.").font(.caption)
+            statusLine()
         case .controls:
-            Text("Touch  ·  Drag the lower-left pad to move. Drag the right side to look. Tap a site name when you’re close.")
+            Text("Drag the left pad to move and the right side to look. Tap nearby site names to interact.")
                 .font(.callout)
-            Text("Controller  ·  Left stick moves, right stick looks, and left shoulder runs. A interacts, B goes back, X opens the log, and Y opens the map. The D-pad selects actions.")
-                .font(.callout)
+            Text("Gamepad: sticks move and look, A interacts, B goes back, X opens the phone, Y opens the map. Left shoulder runs, right shoulder jumps, right trigger crouches.")
+                .font(.caption)
             HStack {
                 Text("Look speed").font(.callout)
                 Slider(value: Binding(get: { session.lookSensitivity }, set: { session.setSensitivity($0) }),
-                       in: 0.65...1.65)
-                    .tint(mint)
-                    .accessibilityLabel("Look speed")
+                       in: 0.65...1.65).tint(mint).accessibilityLabel("Look speed")
+                Text("Move speed").font(.callout)
+                Slider(value: Binding(get: { session.movementSensitivity }, set: { session.setMovement($0) }),
+                       in: 0.7...1.25).tint(mint).accessibilityLabel("Move speed")
             }
-            Text(session.controllerConnected ? "Controller connected." : "Pair a supported controller in iPhone Settings.")
-                .font(.caption).foregroundStyle(mint)
         case .log:
-            if let contract = session.campaign.contract {
-                label(contract.chapter.uppercased()).foregroundStyle(gold)
-                Text(contract.title).font(.headline)
-                Text(contract.description).font(.callout)
-                Text("Destination: \(contract.site.name)  ·  Cargo: \(contract.quantity) × \(contract.product.name)")
-                    .font(.caption).foregroundStyle(mint)
-                Text(session.currentInstruction).font(.caption).foregroundStyle(.white.opacity(0.83))
-            } else {
-                Text("The main campaign is complete. Visit contacts for extra orders each shift.")
+            Text(session.currentInstruction).font(.callout)
+        case .phone:
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                ForEach(Array(session.choices.enumerated()), id: \.element.id) { index, option in
+                    let icon = PhoneApp(rawValue: option.id)?.icon ?? (option.id == "map" ? "map" : "gearshape")
+                    Button(action: option.select) {
+                        VStack(spacing: 4) {
+                            Image(systemName: icon).font(.title3)
+                            Text(option.title).font(.caption.weight(.semibold))
+                            if !option.detail.isEmpty { Text(option.detail).font(.caption2).foregroundStyle(gold) }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 51)
+                        .background(mint.opacity(session.controllerConnected && index == session.selection ? 0.28 : 0.09),
+                                    in: RoundedRectangle(cornerRadius: 9))
+                    }
+                    .buttonStyle(.plain).accessibilityIdentifier(option.id).id(index)
+                }
+            }
+        case let .app(app):
+            switch app {
+            case .inbox, .orders:
+                if session.campaign.sortedOrders.isEmpty { Text("No open offers. Take a walk or wait at your room.").font(.callout) }
+            case .contacts:
+                Text("Trade and deliver on time to improve relationships.").font(.callout)
+                if let line = session.radioLine { Text(line.text).font(.caption) }
+            case .bank:
+                Text("Cash $\(session.campaign.cash) · Bank $\(session.campaign.bank)").font(.headline)
+            case .business:
+                Text("Revenue $\(session.campaign.revenue) · Expenses $\(session.campaign.expenses) · Profit $\(session.campaign.revenue - session.campaign.expenses)")
                     .font(.callout)
+                Text("Inventory value $\(session.campaign.inventoryValue) · \(session.campaign.sales) sales · Heat \(session.campaign.heat)%")
+                    .font(.callout)
+            case .crew:
+                Text(session.campaign.employee ? (session.campaign.workerPaid ? "June is on shift." : "June is waiting for payroll.") : "June can run the station once you’ve made two sales.")
+                    .font(.callout)
+                Text("Current assignment · \(session.campaign.assignment?.name ?? "None")").font(.caption)
+            case .properties:
+                Text("Lease a space, then use its floor plan to position stations, furniture, and lockers.")
+                    .font(.callout)
+            case .stock:
+                Text("All products and materials in Bellwether are fictional.").font(.caption)
             }
-            Divider().overlay(mint.opacity(0.3))
-            label("CARGO  \(session.campaign.cargoCount)/\(Campaign.carryLimit)")
-            let cargo = Supply.allCases.map { "\($0.name) \(session.campaign.supplies[$0, default: 0])" }
-                + Product.allCases.map { "\($0.name) \(session.campaign.products[$0, default: 0])" }
-            Text(cargo.joined(separator: "  ·  ")).font(.callout)
-            Text("Workbench \(session.campaign.work)/\(session.campaign.capacity) used  ·  \(session.campaign.reputation) reputation")
-                .font(.caption).foregroundStyle(mint)
+            statusLine()
+        case let .conversation(customer):
+            Text(customer.quote).font(.callout)
+            if let order = session.campaign.orders[customer] {
+                Text("\(order.quantity) × \(customer.recipe.name) · $\(order.payout) · \(customer.home.name)")
+                    .foregroundStyle(mint).font(.caption.weight(.bold))
+                if let deadline = order.deadline {
+                    Text("\(max(0, deadline - session.campaign.minute)) game minutes left.").font(.caption)
+                }
+            }
+            statusLine()
+        case .bag:
+            Text("Bag \(session.campaign.bagTotal)/\(Pocket.bag.capacity) · \(session.activeItem?.name ?? "No item") selected")
+                .font(.callout)
+        case let .storage(pocket):
+            Text("\(session.campaign.count(in: pocket))/\(session.campaign.capacity(of: pocket)) stored")
+                .font(.caption.monospaced()).foregroundStyle(mint)
+            statusLine()
+        case let .layout(property):
+            PropertyGrid(property: property, session: session)
+            statusLine()
         case .site(.workshop):
-            Text("Shift \(session.campaign.day)  ·  \(session.campaign.capacity - session.campaign.work) builds left  ·  \(session.campaign.cash) CR")
+            Text("Station condition \(session.campaign.condition)% · \(session.campaign.batches.count)/\(session.campaign.productionSlots) active")
                 .font(.caption.monospaced()).foregroundStyle(mint)
-            if !session.message.isEmpty { Text(session.message).font(.caption) }
+            Text(session.currentInstruction).font(.callout)
+            statusLine()
         case .site(.supply), .trade:
-            if panel != .trade, let contract = session.campaign.contract, contract.site == .supply {
-                Text(contract.description).font(.callout)
-                Text("Requested: \(contract.quantity) × \(contract.product.name)")
-                    .font(.caption).foregroundStyle(mint)
-            }
-            Text("\(session.campaign.cash) CR  ·  Bag \(session.campaign.cargoCount)/\(Campaign.carryLimit)")
+            Text("Cash $\(session.campaign.cash) · Bag \(session.campaign.bagTotal)/\(Pocket.bag.capacity)")
                 .font(.caption.monospaced()).foregroundStyle(mint)
-            if !session.message.isEmpty { Text(session.message).font(.caption) }
+            statusLine()
         case let .site(site):
-            if let contract = session.campaign.contract, contract.site == site {
-                Text(contract.description).font(.callout)
-                Text("Requested: \(contract.quantity) × \(contract.product.name)")
-                    .font(.caption).foregroundStyle(mint)
-            } else if session.choices.isEmpty {
-                Text("No shipment is due here this shift. Check the logbook for your next stop.").font(.callout)
+            if let customer = Customer.allCases.first(where: { $0.home == site && session.campaign.orders[$0] != nil }) {
+                Text(customer.quote).font(.callout)
+            } else {
+                Text("No delivery is due here. Check your phone for active orders.").font(.callout)
             }
-            if !session.message.isEmpty { Text(session.message).font(.caption) }
+            statusLine()
         case .map:
             DistrictMap(session: session).frame(height: 173)
-            Text("The green marker shows your story destination. You are the white marker.")
+            Text("Green marks your next customer. White marks your position.")
                 .font(.caption).foregroundStyle(.white.opacity(0.76))
         case .reset:
             Text("Your current journey will be replaced.").font(.callout)
         }
+    }
+
+    @ViewBuilder private func statusLine() -> some View {
+        if !session.message.isEmpty { Text(session.message).font(.caption).foregroundStyle(gold) }
     }
 
     private func label(_ value: String) -> some View {
@@ -321,25 +372,30 @@ struct HarborScreen: View {
 
     private func title(for panel: Panel) -> String {
         switch panel {
-        case .title: "Breakwater Relay"
-        case .pause: "Shift paused"
-        case .log: "Logbook"
-        case .map: "District map"
+        case .title: "Nightshift Market"
+        case .pause: "Paused"
+        case .log: "Objectives"
+        case .map: "Town map"
         case .controls: "Settings"
-        case .site(.workshop): "Relay Workshop"
         case let .site(site): site.name
-        case .trade: "Trade surplus"
-        case .ending: "The channel is open"
+        case .trade: "Sell spare stock"
+        case .ending: "The keys to Bellwether"
         case .reset: "Start over?"
+        case .phone: "Bellwether phone"
+        case let .app(app): app.title
+        case let .conversation(customer): customer.name
+        case .bag: "Inventory"
+        case let .storage(pocket): pocket.name
+        case let .layout(property): property.name
         }
     }
 
     private func kicker(for panel: Panel) -> String {
         switch panel {
-        case .title: "HARBOR OPERATIONS"
-        case .ending: "CAMPAIGN COMPLETE"
+        case .title: "BELLWETHER, USA"
+        case .ending: "STORY COMPLETE"
         case let .site(site): site.resident.uppercased()
-        default: "BREAKWATER RELAY"
+        default: "NIGHTSHIFT MARKET"
         }
     }
 }
@@ -388,7 +444,7 @@ private struct DistrictMap: View {
                 Rectangle().fill(.white.opacity(0.08)).frame(width: w * 0.92, height: h * 0.13)
                 ForEach(Site.allCases, id: \.self) { site in
                     let (x, z) = site.location
-                    let isTarget = session.campaign.contract?.site == site
+                    let isTarget = session.campaign.nextOrder?.customer.home == site
                     VStack(spacing: 3) {
                         Circle().fill(isTarget ? mint : gold).frame(width: 7, height: 7)
                         Text(site.name).font(.system(size: 9, weight: .semibold))
@@ -409,4 +465,44 @@ private struct DistrictMap: View {
 
     private func mapX(_ x: Float) -> CGFloat { CGFloat((x + 30) / 60) }
     private func mapZ(_ z: Float) -> CGFloat { CGFloat((z + 35) / 65) }
+}
+
+
+private struct PropertyGrid: View {
+    let property: Property
+    @ObservedObject var session: PlaySession
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                ForEach(Fixture.Kind.allCases, id: \.self) { kind in
+                    Button("\(kind.rawValue.capitalized) $\(kind.price)") { session.chooseKind(kind) }
+                        .buttonStyle(.bordered)
+                        .tint(session.layoutKind == kind && session.layoutFixture == nil ? mint : .white.opacity(0.6))
+                }
+            }
+            Text("Tap an empty tile to place a fixture. Tap a fixture, then an empty tile to move it.")
+                .font(.caption)
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(42)), count: property.grid), spacing: 4) {
+                ForEach(0..<(property.grid * property.grid), id: \.self) { tile in
+                    let x = tile % property.grid
+                    let y = tile / property.grid
+                    let fixture = session.campaign.properties[property]?.first { $0.x == x && $0.y == y }
+                    Button {
+                        if let fixture { session.chooseFixture(fixture.id) }
+                        else { session.chooseTile(property, x: x, y: y) }
+                    } label: {
+                        Image(systemName: fixture == nil ? "plus" : (fixture?.kind == .chair ? "chair" : "shippingbox"))
+                            .font(.caption).rotationEffect(.degrees(Double(fixture?.turns ?? 0) * 90))
+                            .frame(width: 39, height: 29)
+                            .background(fixture != nil && fixture?.id == session.layoutFixture ? mint.opacity(0.55) : mint.opacity(0.14),
+                                        in: RoundedRectangle(cornerRadius: 4))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(fixture?.kind.rawValue ?? "Empty tile \(x + 1), \(y + 1)")
+                    .accessibilityIdentifier("tile-\(tile)")
+                }
+            }
+        }
+    }
 }

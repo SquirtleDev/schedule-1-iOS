@@ -33,7 +33,7 @@ final class HarborDriver: NSObject {
     private var previousButtons: Set<PadButton> = []
     private var previousController: GCController?
 
-    private enum PadButton: Hashable { case use, back, log, map, up, down, pause }
+    private enum PadButton: Hashable { case use, back, log, map, up, down, pause, jump, crouch }
 
     init(session: PlaySession) { self.session = session }
 
@@ -56,6 +56,7 @@ final class HarborDriver: NSObject {
         applyRenderSettings()
         let dt = Float(min(0.05, timer.timestamp - (previousTime ?? timer.timestamp)))
         previousTime = timer.timestamp
+        session.updateFrame(dt)
         let controller = GCController.current ?? GCController.controllers().first
         if controller !== previousController {
             previousButtons.removeAll()
@@ -68,7 +69,8 @@ final class HarborDriver: NSObject {
                 (.use, pad.buttonA.isPressed), (.back, pad.buttonB.isPressed),
                 (.log, pad.buttonX.isPressed), (.map, pad.buttonY.isPressed),
                 (.up, pad.dpad.up.isPressed), (.down, pad.dpad.down.isPressed),
-                (.pause, pad.buttonMenu.isPressed)
+                (.pause, pad.buttonMenu.isPressed), (.jump, pad.rightShoulder.isPressed),
+                (.crouch, pad.rightTrigger.isPressed)
             ]
             let pressed = Set(input.filter { $0.1 }.map { $0.0 })
             let tapped = pressed.subtracting(previousButtons)
@@ -78,7 +80,9 @@ final class HarborDriver: NSObject {
             if tapped.contains(.down) { session.navigate(1) }
             if tapped.contains(.use) { session.interact() }
             if session.panel == nil {
-                if tapped.contains(.log) { session.show(.log) }
+                if tapped.contains(.log) { session.show(.phone) }
+                if tapped.contains(.jump) { session.jump() }
+                if tapped.contains(.crouch) { session.crouched.toggle() }
                 if tapped.contains(.map) { session.show(.map) }
             }
         }
@@ -92,7 +96,8 @@ final class HarborDriver: NSObject {
             let lookY = filtered(pad?.rightThumbstick.yAxis.value ?? 0)
             session.turn(x: lookX * dt * 2.5, y: -lookY * dt * 2)
             let running = session.sprint || (pad?.leftShoulder.isPressed ?? false)
-            let pace = dt * (running ? 8.8 : 5.5) / max(1, hypotf(x, y))
+            let speed: Float = session.crouched ? 3.2 : (running ? 8.8 : 5.5)
+            let pace = dt * speed * Float(session.movementSensitivity) / max(1, hypotf(x, y))
             let sine = sinf(session.yaw)
             let cosine = cosf(session.yaw)
             let nextX = session.x + (cosine * x - sine * y) * pace
@@ -102,7 +107,7 @@ final class HarborDriver: NSObject {
             session.updateNearby()
         }
         placeCamera()
-        harbor.update(day: session.campaign.day, active: session.campaign.contract?.site)
+        harbor.update(day: session.campaign.day, hour: session.campaign.hour, active: session.campaign.nextOrder?.customer.home)
     }
 
     private func filtered(_ input: Float) -> Float {
@@ -117,7 +122,7 @@ final class HarborDriver: NSObject {
             harbor.camera.eulerAngles = SCNVector3(-0.045, 0.26, 0)
             return
         }
-        harbor.camera.position = SCNVector3(session.x, 1.7, session.z)
+        harbor.camera.position = SCNVector3(session.x, (session.crouched ? 1.15 : 1.7) + session.jumpHeight, session.z)
         harbor.camera.eulerAngles = SCNVector3(session.pitch, session.yaw, 0)
     }
 
@@ -140,7 +145,7 @@ final class HarborScene {
     let camera = SCNNode()
     private let skyLight = SCNLight()
     private let directional = SCNLight()
-    private var lastDay = 0
+    private var lastLightKey = -1
     private var activeSite: Site?
     private var indicators: [Site: SCNNode] = [:]
     private var models: [String: SCNNode] = [:]
@@ -212,7 +217,7 @@ final class HarborScene {
         dressDistrict()
         buildScenery()
         buildWorkshopInterior()
-        update(day: 1, active: .clinic)
+        update(day: 1, hour: 8, active: .clinic)
     }
 
     func canWalk(x: Float, z: Float) -> Bool {
@@ -224,10 +229,11 @@ final class HarborScene {
         }
     }
 
-    func update(day: Int, active: Site?) {
-        if day != lastDay {
-            lastDay = day
-            let night = day % 3 == 0
+    func update(day: Int, hour: Int, active: Site?) {
+        let lightKey = day * 24 + hour
+        if lightKey != lastLightKey {
+            lastLightKey = lightKey
+            let night = hour < 6 || hour >= 20
             let zenith = night ? UIColor(red: 0.075, green: 0.12, blue: 0.22, alpha: 1)
                                : UIColor(red: 0.42, green: 0.59, blue: 0.75, alpha: 1)
             let horizon = night ? UIColor(red: 0.23, green: 0.29, blue: 0.40, alpha: 1)
@@ -375,13 +381,13 @@ final class HarborScene {
 
     private func buildDistrict() {
         facade(x: -18.6, z: 9.4, width: 8.5, depth: 8, height: 5.3, color: rust, face: 1,
-               windowColor: amber, name: "RELAY WORKSHOP")
+               windowColor: amber, name: "ROOM 6")
         facade(x: 18.7, z: 10.4, width: 8.8, depth: 9, height: 6.7, color: UIColor(red: 0.22, green: 0.36, blue: 0.36, alpha: 1), face: -1,
-               windowColor: jade, name: "DOCK SUPPLY")
+               windowColor: jade, name: "FENN’S HARDWARE")
         facade(x: -19.6, z: -10.6, width: 9.4, depth: 9.4, height: 7.8, color: UIColor(red: 0.35, green: 0.41, blue: 0.49, alpha: 1), face: 1,
-               windowColor: ice, name: "LANTERN CLINIC")
+               windowColor: ice, name: "BLUE HOUR MOTEL")
         facade(x: 19.4, z: -9.6, width: 9.8, depth: 10.5, height: 5.8, color: rust, face: -1,
-               windowColor: amber, name: "TIDEWORKS")
+               windowColor: amber, name: "SPIN CYCLE")
         for index in 0..<3 {
             let x = Float(index) * 5.6 - 5.6
             box(x, 2.2 + Float(index) * 1.0, -32, 4.8, 4.4 + Float(index) * 2, 3, dark, bevel: 0.05)
@@ -392,7 +398,7 @@ final class HarborScene {
         box(0, 13.65, -32, 1.8, 0.22, 1.8, amber, glow: true)
         box(0, 10.9, -32, 4.7, 0.18, 0.18, concrete)
         box(0, 8.95, -32, 3.3, 0.16, 0.18, concrete)
-        sign("SIGNAL STATION", at: SCNVector3(0, 3.3, -30.33), yaw: 0, width: 4.2, color: jade)
+        sign("FREIGHT ANNEX", at: SCNVector3(0, 3.3, -30.33), yaw: 0, width: 4.2, color: jade)
 
         for site in Site.allCases {
             let (x, z) = site.location
@@ -666,7 +672,7 @@ final class HarborScene {
         }
         box(60, 1.08, 6.17, 1.37, 2.16, 0.09, rust, bevel: 0.06)
         sign("STREET EXIT", at: SCNVector3(60, 2.41, 6.10), yaw: .pi, width: 1.32, color: amber)
-        sign("REPAIR • TEST • DISPATCH", at: SCNVector3(60, 2.68, -5.14), yaw: 0, width: 4.04, color: jade)
+        sign("PROCESS • PACK • STORE", at: SCNVector3(60, 2.68, -5.14), yaw: 0, width: 4.04, color: jade)
         for (z, tint) in [(-2.2 as Float, violet), (2.1, UIColor(red: 0.91, green: 0.79, blue: 0.62, alpha: 1))] {
             box(60, 3.14, z, 3.7, 0.045, 0.10, tint, glow: true)
             let point = SCNNode()

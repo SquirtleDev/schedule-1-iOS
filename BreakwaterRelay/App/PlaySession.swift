@@ -2,8 +2,37 @@ import Combine
 import CoreGraphics
 import Foundation
 
+enum PhoneApp: String, CaseIterable {
+    case inbox, orders, contacts, bank, business, crew, properties, stock
+    var title: String {
+        switch self {
+        case .inbox: "Messages"
+        case .orders: "Orders"
+        case .contacts: "Contacts"
+        case .bank: "Bank"
+        case .business: "Business"
+        case .crew: "Crew"
+        case .properties: "Properties"
+        case .stock: "Product guide"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .inbox: "bubble.left.and.bubble.right"
+        case .orders: "tray"
+        case .contacts: "person.crop.rectangle"
+        case .bank: "building.columns"
+        case .business: "chart.bar"
+        case .crew: "person.2"
+        case .properties: "house"
+        case .stock: "shippingbox"
+        }
+    }
+}
+
 enum Panel: Equatable {
     case title, pause, log, map, controls, site(Site), trade, ending, reset
+    case phone, app(PhoneApp), conversation(Customer), bag, storage(Pocket), layout(Property)
 }
 
 struct Choice: Identifiable {
@@ -38,6 +67,12 @@ final class PlaySession: ObservableObject {
     @Published private(set) var renderPreset: RenderPreset
     @Published private(set) var wideView: Bool
     @Published private(set) var radioLine: RadioLine?
+    @Published private(set) var movementSensitivity: Double
+    @Published private(set) var activeItem: Item?
+    @Published private(set) var layoutKind = Fixture.Kind.station
+    @Published private(set) var layoutFixture: Int?
+    @Published private(set) var jumpHeight: Float = 0
+    @Published var crouched = false
     @Published var sprint = false
     @Published private(set) var lookSensitivity: Double {
         didSet { defaults.set(lookSensitivity, forKey: "relay-look-sensitivity") }
@@ -50,24 +85,27 @@ final class PlaySession: ObservableObject {
     var pitch: Float = -0.06
 
     private let defaults: UserDefaults
+    private let store: SaveStore
     private let sound = HarborSound()
     private var applicationActive = false
-    private let saveKey = "breakwater-relay-save-v1"
     private var previousPanel: Panel?
+    private var hasSave: Bool
+    private var runStarted: Bool
     private let smoke: Bool
     private var radioTimeout: Task<Void, Never>?
+    private var elapsed: Float = 0
+    private var jumpTime: Float?
+    private var ticks = 0
 
-    private struct Save: Codable {
-        let campaign: Campaign
-        let x: Float
-        let z: Float
-        let yaw: Float
-    }
-
-    init(defaults: UserDefaults = .standard, smoke: Bool = false,
-         indoorSmoke: Bool = false, crewSmoke: Bool = false) {
+    init(defaults: UserDefaults = .standard, smoke: Bool = false, indoorSmoke: Bool = false, crewSmoke: Bool = false) {
         self.defaults = defaults
         self.smoke = smoke
+        let gameFiles = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        store = SaveStore(directory: gameFiles.appendingPathComponent("NightshiftMarket", isDirectory: true))
+        let saved = smoke ? nil : store.load()
+        hasSave = saved != nil
+        runStarted = saved != nil
+        campaign = saved?.snapshot.campaign ?? Campaign()
         soundEnabled = defaults.object(forKey: "relay-sound") as? Bool ?? true
         voicesEnabled = defaults.object(forKey: "relay-voices") as? Bool ?? true
         captionsEnabled = defaults.object(forKey: "relay-captions") as? Bool ?? true
@@ -75,12 +113,11 @@ final class PlaySession: ObservableObject {
         renderPreset = RenderPreset(rawValue: defaults.object(forKey: "relay-render") as? Int ?? 1) ?? .balanced
         wideView = defaults.bool(forKey: "relay-wide-fov")
         lookSensitivity = max(0.65, min(1.65, defaults.object(forKey: "relay-look-sensitivity") as? Double ?? 1))
-        let save = defaults.data(forKey: saveKey).flatMap { try? JSONDecoder().decode(Save.self, from: $0) }
-        campaign = save?.campaign ?? Campaign()
-        if let save {
-            x = save.x
-            z = save.z
-            yaw = save.yaw
+        movementSensitivity = max(0.7, min(1.25, defaults.object(forKey: "market-movement") as? Double ?? 1))
+        activeItem = defaults.string(forKey: "market-active-item").flatMap(Item.init(rawValue:))
+        if let saved {
+            x = saved.snapshot.x; z = saved.snapshot.z; yaw = saved.snapshot.yaw
+            if saved.recovered { message = "Restored the last good backup." }
         }
         if smoke {
             x = indoorSmoke ? 60 : (crewSmoke ? 10.6 : 0)
@@ -91,22 +128,14 @@ final class PlaySession: ObservableObject {
         updateNearby()
     }
 
-    var hasJourney: Bool { defaults.data(forKey: saveKey) != nil }
+    var hasJourney: Bool { hasSave }
     var insideWorkshop: Bool { x > 45 }
+    var currentInstruction: String { campaign.objective }
+    var hotbar: [Item] { Array(Item.allCases.filter { campaign.amount($0) > 0 }.prefix(4)) }
 
-    var currentInstruction: String {
-        guard let contract = campaign.contract else { return "Visit contacts for optional orders." }
-        let packed = campaign.products[contract.product, default: 0]
-        if packed >= contract.quantity {
-            return "Follow the map to \(contract.site.name) and hand over your cargo."
-        }
-        if campaign.work >= campaign.capacity {
-            return "Start a new shift at the workshop."
-        }
-        if contract.product.recipe.contains(where: { campaign.supplies[$0.0, default: 0] < $0.1 }) {
-            return "Buy components at Dock Supply or rest at the workshop to collect spares."
-        }
-        return "Build \(contract.product.name) at the Relay Workshop."
+    func selectItem(_ item: Item) {
+        activeItem = item
+        defaults.set(item.rawValue, forKey: "market-active-item")
     }
 
     func show(_ panel: Panel?) {
@@ -131,8 +160,10 @@ final class PlaySession: ObservableObject {
         if controllerConnected != connected { controllerConnected = connected }
     }
 
-    func setSensitivity(_ value: Double) {
-        lookSensitivity = max(0.65, min(1.65, value))
+    func setSensitivity(_ value: Double) { lookSensitivity = max(0.65, min(1.65, value)) }
+    func setMovement(_ value: Double) {
+        movementSensitivity = max(0.7, min(1.25, value))
+        defaults.set(movementSensitivity, forKey: "market-movement")
     }
 
     func setApplicationActive(_ active: Bool) {
@@ -141,10 +172,23 @@ final class PlaySession: ObservableObject {
         if !active { sound.stopSpeech() }
     }
 
-    private func toggleSound() {
-        soundEnabled.toggle()
-        defaults.set(soundEnabled, forKey: "relay-sound")
-        setApplicationActive(applicationActive)
+    func updateFrame(_ dt: Float) {
+        if let time = jumpTime {
+            let next = time + dt
+            jumpHeight = max(0, 3.65 * next - 5.7 * next * next)
+            jumpTime = next >= 0.64 ? nil : next
+        }
+        guard applicationActive && panel == nil && !smoke else { return }
+        elapsed += dt
+        guard elapsed >= 4 else { return }
+        elapsed -= 4
+        campaign.perform(.wait(1))
+        ticks += 1
+        if ticks.isMultiple(of: 15) { save() }
+    }
+
+    func jump() {
+        if panel == nil && jumpTime == nil && !crouched { jumpTime = 0 }
     }
 
     func interact() {
@@ -152,11 +196,6 @@ final class PlaySession: ObservableObject {
             activateSelection()
         } else if let nearby {
             show(.site(nearby))
-            if let contract = campaign.contract, contract.site == nearby {
-                speak(nearby.resident, contract.description)
-            } else if nearby == .workshop && campaign.stage == 0 {
-                speak("Inez", "That bench still works. Build a repair kit with the cable in your bag, then take it to the clinic.")
-            }
         }
     }
 
@@ -165,6 +204,10 @@ final class PlaySession: ObservableObject {
         case .title: break
         case .controls: show(previousPanel ?? .pause)
         case .trade: show(.site(.supply))
+        case .app, .map: show(.phone)
+        case .conversation: show(.app(.inbox))
+        case .layout: show(.app(.properties))
+        case .storage: show(.site(.workshop))
         case .reset: show(.title)
         case nil: show(.pause)
         default: show(nil)
@@ -173,7 +216,7 @@ final class PlaySession: ObservableObject {
 
     func turn(x deltaX: Float, y deltaY: Float) {
         guard panel == nil else { return }
-        yaw -= deltaX * Float(lookSensitivity)
+        yaw = (yaw - deltaX * Float(lookSensitivity)).truncatingRemainder(dividingBy: 2 * .pi)
         let sign: Float = invertLook ? -1 : 1
         pitch = max(-0.94, min(0.94, pitch - sign * deltaY * Float(lookSensitivity)))
     }
@@ -191,43 +234,41 @@ final class PlaySession: ObservableObject {
     }
 
     func save() {
-        guard !smoke, panel != .title || hasJourney else { return }
-        let snapshot = Save(campaign: campaign, x: x, z: z, yaw: yaw)
-        if let data = try? JSONEncoder().encode(snapshot) { defaults.set(data, forKey: saveKey) }
+        guard !smoke, runStarted else { return }
+        do {
+            try store.write(RunSnapshot(campaign: campaign, x: x, z: z, yaw: yaw))
+            if !hasSave { hasSave = true }
+        } catch {
+            message = "Save failed. Your last valid save was preserved."
+        }
     }
 
     private func startNewJourney() {
+        let selectedDifficulty = campaign.difficulty
         campaign = Campaign()
-        x = -13
-        z = 12.4
-        yaw = 0
-        pitch = -0.06
-        message = "Use the workshop to pack a repair kit for Lantern Clinic."
+        campaign.perform(.setDifficulty(selectedDifficulty))
+        runStarted = true
+        x = -13; z = 12.4; yaw = 0; pitch = -0.06
+        message = "New message from Val."
         updateNearby()
         show(nil)
         save()
-        speak("Inez", "You made it. The storm knocked out half the harbor. The workshop is right in front of you. Walk up to the marker and use the bench. Doctor Ames is waiting.")
+        speak("June", "This is room six in Bellwether. You get a key, one starter charge, and twenty-six dollars. Open your phone. Val already wants Glimmer. Try the machine before you promise anyone a lifetime supply.")
     }
 
-    private func perform(_ action: RelayAction) {
-        let wasFinished = campaign.finished
-        let previous = campaign.contract
-        if soundEnabled && !smoke && campaign.canPerform(action) {
-            let isDelivery: Bool
-            switch action {
-            case .deliver, .bonus, .delegate: isDelivery = true
-            default: isDelivery = false
-            }
-            sound.acknowledge(delivery: isDelivery)
+    private func perform(_ command: Command) {
+        guard campaign.issue(command) == nil else { return }
+        let ended = campaign.storyComplete
+        message = campaign.perform(command)
+        switch command {
+        case let .deliver(_, customer):
+            if soundEnabled && !smoke { sound.acknowledge(delivery: true) }
+            speak(customer.name, message)
+        case .start, .pack, .place, .move:
+            if soundEnabled && !smoke { sound.acknowledge(delivery: false) }
+        default: break
         }
-        message = campaign.perform(action)
-        if let previous, campaign.contract?.id != previous.id {
-            let reply = campaign.finished
-                ? "The ferry is coming in. You kept this place on the air. Come outside and listen to the horns."
-                : "That’s the whole shipment. Thank you. Check your logbook for the next stop."
-            speak(previous.site.resident, reply)
-        }
-        if !wasFinished && campaign.finished { show(.ending) }
+        if !ended && campaign.storyComplete { show(.ending) }
         let count = choices.count
         if count > 0 { selection = min(selection, count - 1) }
         save()
@@ -247,9 +288,8 @@ final class PlaySession: ObservableObject {
         let leaving = insideWorkshop
         x = leaving ? -13 : 60
         z = leaving ? 12.4 : 5.0
-        yaw = 0
-        pitch = -0.035
-        sprint = false
+        yaw = 0; pitch = -0.035
+        sprint = false; crouched = false
         show(nil)
         updateNearby()
         save()
@@ -259,111 +299,181 @@ final class PlaySession: ObservableObject {
         Choice(id: id, title: title, detail: detail, select: select)
     }
 
-    private func action(_ id: String, _ title: String, _ detail: String, _ action: RelayAction) -> Choice {
-        Choice(id: id, title: title, detail: campaign.rejection(for: action) ?? detail,
-               enabled: campaign.canPerform(action), select: { self.perform(action) })
+    private func action(_ id: String, _ title: String, _ detail: String, _ command: Command) -> Choice {
+        let issue = campaign.issue(command)
+        return Choice(id: id, title: title, detail: issue ?? detail, enabled: issue == nil, select: { self.perform(command) })
     }
 
-    private func contractChoices(at site: Site) -> [Choice] {
-        var options: [Choice] = []
-        if let contract = campaign.contract, contract.site == site {
-            options.append(action("deliver", "Hand over shipment", "+\(contract.reward) credits", .deliver(site)))
-            options.append(button("replay", "Replay dialogue") { self.speak(site.resident, contract.description) })
-        }
-        if let order = campaign.bonus(at: site) {
-            options.append(action("extra", "Deliver extra order",
-                                  "\(order.quantity) × \(order.product.name) · +\(order.reward) credits", .bonus(site)))
-        }
-        return options
+    private func toggle(_ key: String, _ field: ReferenceWritableKeyPath<PlaySession, Bool>) {
+        self[keyPath: field].toggle()
+        defaults.set(self[keyPath: field], forKey: key)
+    }
+
+    private func conversation(_ customer: Customer) {
+        perform(.read(customer))
+        show(.conversation(customer))
+        speak(customer.name, customer.quote)
+    }
+
+    func chooseFixture(_ id: Int?) { layoutFixture = id }
+    func chooseKind(_ kind: Fixture.Kind) { layoutKind = kind; layoutFixture = nil }
+    func chooseTile(_ property: Property, x: Int, y: Int) {
+        let command = layoutFixture.map { Command.move(property, $0, x, y) } ?? .place(property, layoutKind, x, y)
+        if let issue = campaign.issue(command) { message = issue } else { perform(command) }
     }
 
     var choices: [Choice] {
         switch panel {
-        case nil, .log, .map: return []
-        case .controls:
-            return [
-                button("sound", soundEnabled ? "Ambience and effects on" : "Ambience and effects off") { self.toggleSound() },
-                button("voices", voicesEnabled ? "Voiced dialogue on" : "Voiced dialogue off") {
-                    self.voicesEnabled.toggle()
-                    self.defaults.set(self.voicesEnabled, forKey: "relay-voices")
-                    if !self.voicesEnabled { self.sound.stopSpeech() }
-                },
-                button("captions", captionsEnabled ? "Subtitles on" : "Subtitles off") {
-                    self.captionsEnabled.toggle()
-                    self.defaults.set(self.captionsEnabled, forKey: "relay-captions")
-                },
-                button("preset", "Graphics · \(renderPreset.name)", "Cycle Battery, Balanced, and Detail") {
-                    let next = (self.renderPreset.rawValue + 1) % RenderPreset.allCases.count
-                    self.renderPreset = RenderPreset.allCases[next]
-                    self.defaults.set(next, forKey: "relay-render")
-                },
-                button("fov", wideView ? "Wide field of view" : "Standard field of view") {
-                    self.wideView.toggle()
-                    self.defaults.set(self.wideView, forKey: "relay-wide-fov")
-                },
-                button("invert", invertLook ? "Vertical look inverted" : "Vertical look standard") {
-                    self.invertLook.toggle()
-                    self.defaults.set(self.invertLook, forKey: "relay-invert-look")
-                }
-            ]
+        case nil, .log: return []
+        case .map:
+            return [button("return-phone", "Return to phone") { self.show(.phone) }]
+        case .controls: return settingsChoices
         case .title:
-            var result = [
-                button("start", hasJourney ? "Continue shift" : "Start the relay", "Enter the harbor") {
-                    if self.hasJourney { self.show(nil) } else { self.startNewJourney() }
-                },
-                button("controls", "Settings", "Controls, graphics, dialogue") { self.show(.controls) }
-            ]
-            if hasJourney { result.append(button("new", "New journey", "Start from the first shift") { self.show(.reset) }) }
+            var result = [button("start", hasJourney ? "Continue" : "Start a new game", "Bellwether") {
+                if self.hasJourney { self.show(nil) } else { self.startNewJourney() }
+            }, button("controls", "Settings", "Controls, graphics, dialogue") { self.show(.controls) }]
+            if hasJourney { result.append(button("new", "New game", "This replaces the active run after confirmation.") { self.show(.reset) }) }
             return result
         case .reset:
-            return [
-                button("keep", "Keep current save") { self.show(.title) },
-                button("reset", "Replace save", "This resets your current campaign.") { self.startNewJourney() }
-            ]
+            return [button("keep", "Keep current save") { self.show(.title) },
+                    button("reset", "Replace save") { self.startNewJourney() }]
         case .pause:
             return [
                 button("resume", "Resume") { self.show(nil) },
-                button("log", "Open logbook") { self.show(.log) },
-                button("controls", "Controls") { self.show(.controls) },
+                button("phone", "Open phone") { self.show(.phone) },
+                button("controls", "Settings") { self.show(.controls) },
+                button("save", "Save game") { self.message = "Game saved."; self.save() },
                 button("title", "Save and return to title") { self.save(); self.show(.title) }
             ]
         case .ending:
-            return [button("continue", "Keep the workshop open", "Take optional orders around the harbor.") { self.show(nil) }]
-        case .trade:
-            let materials = Supply.allCases.map { supply in
-                action("sell-\(supply.rawValue)", "Trade \(supply.name)", "+\(supply.price / 2) credits", .sellSupply(supply))
+            return [button("continue", "Keep trading", "The freight annex is open for business.") { self.show(nil) }]
+        case .phone:
+            return PhoneApp.allCases.map { app in
+                let detail = app == .inbox && campaign.unread > 0 ? "\(campaign.unread) unread" : ""
+                return button(app.rawValue, app.title, detail) { self.show(.app(app)) }
+            } + [
+                button("map", "Town map") { self.show(.map) },
+                button("settings", "Settings") { self.show(.controls) }
+            ]
+        case let .app(app): return phoneChoices(app)
+        case let .conversation(customer):
+            return [
+                action("accept", "Accept offer", "You have three game hours to deliver.", .accept(customer)),
+                action("counter", "Ask for a higher price", "One counteroffer per order.", .counter(customer)),
+                button("replay", "Replay dialogue") { self.speak(customer.name, customer.quote) }
+            ]
+        case .bag:
+            return Item.allCases.filter { campaign.amount($0) > 0 }.map { item in
+                button("equip-\(item.rawValue)", "\(item.name) × \(campaign.amount(item))", item.description) { self.selectItem(item) }
             }
-            return materials + Product.allCases.map { product in
-                action("sell-\(product.rawValue)", "Trade \(product.name)", "Trade one packed item", .sellProduct(product))
+        case let .storage(pocket): return storageChoices(pocket)
+        case let .layout(property):
+            guard let id = layoutFixture else { return [] }
+            return [action("rotate", "Rotate selected fixture", "90 degrees", .rotate(property, id))]
+        case .trade:
+            return Item.allCases.filter { campaign.amount($0) > 0 }.map { item in
+                action("sell-\(item.rawValue)", "Sell \(item.name)", "$\(max(1, item.price / 2)) per unit", .sell(item))
             }
         case .site(.supply):
-            return contractChoices(at: .supply) + Supply.allCases.map { supply in
-                action("buy-\(supply.rawValue)", "Buy \(supply.name)", "\(supply.price) credits · \(campaign.supplies[supply, default: 0]) owned", .buy(supply))
-            } + [button("trade", "Trade surplus", "Sell spare materials or packed goods") { self.show(.trade) }]
+            return Item.allCases.filter(\.retail).map { item in
+                action("buy-\(item.rawValue)", "Buy \(item.name)", "$\(item.price) · \(campaign.amount(item)) held", .buy(item, 1))
+            } + [button("trade", "Sell spare stock") { self.show(.trade) }]
         case .site(.workshop):
-            var options = Product.allCases.map { product in
-                action("build-\(product.rawValue)", "Build \(product.name)", product.recipeLabel, .craft(product))
+            let unpacked = campaign.batches.filter { !$0.automated }.map { batch in
+                action("pack-\(batch.id)", "Pack \(batch.recipe.name)", "\(batch.count) blank sleeves", .pack(batch.id))
             }
-            if !campaign.upgraded {
-                options.append(action("upgrade", "Upgrade workbench", "\(Campaign.upgradeCost) credits", .upgrade))
+            let recipes = Recipe.allCases.map { recipe in
+                action("batch-\(recipe.rawValue)", "Start \(recipe.name)", "1 × \(recipe.material.name) · \(recipe.minutes) minutes", .start(recipe))
             }
-            if !campaign.assistant {
-                options.append(action("hire", "Hire Rook", "\(Campaign.hireCost) credits", .hire))
-            } else {
-                for site in Site.allCases {
-                    if let order = campaign.bonus(at: site) {
-                        options.append(action("delegate-\(site.rawValue)", "Send Rook to \(site.name)",
-                                              "\(order.quantity) × \(order.product.name) · +\(order.reward) credits",
-                                              .delegate(site)))
-                    }
-                }
-            }
-            return options + [
-                action("rest", "Start next shift", "Refill effort and collect spare materials", .rest),
-                button("workshop-door", insideWorkshop ? "Return to the street" : "Enter the workshop") { self.moveThroughWorkshopDoor() }
+            return unpacked + recipes + [
+                action("wait", "Wait 15 minutes", "Your machine continues running.", .wait(15)),
+                button("workshop-door", insideWorkshop ? "Return to the street" : "Enter Room 6") { self.moveThroughWorkshopDoor() },
+                button("stash", "Room storage") { self.show(.storage(.stash)) },
+                button("ground", "Floor crate", "Drop or collect items at this location.") { self.show(.storage(.ground)) },
+                button("trunk", "Vehicle cargo", "Available after buying the van.") { self.show(.storage(.trunk)) },
+                action("service", "Service machine", "$8", .service),
+                action("tune", "Tune machine", "$44 · faster and better-quality stock", .tune),
+                action("rest", "Sleep until 8 a.m.", "Accept only orders you can finish before sleeping.", .rest)
             ]
         case let .site(site):
-            return contractChoices(at: site)
+            return Customer.allCases.filter { $0.home == site && campaign.orders[$0] != nil }.flatMap { customer in
+                [action("deliver", "Deliver to \(customer.name)", customer.quote, .deliver(site, customer)),
+                 button("talk", "Talk to \(customer.name)") { self.conversation(customer) }]
+            }
+        }
+    }
+
+    private var settingsChoices: [Choice] {
+        [
+            button("sound", soundEnabled ? "Effects on" : "Effects off") {
+                self.toggle("relay-sound", \.soundEnabled); self.setApplicationActive(self.applicationActive)
+            },
+            button("voices", voicesEnabled ? "Voiced dialogue on" : "Voiced dialogue off") {
+                self.toggle("relay-voices", \.voicesEnabled); if !self.voicesEnabled { self.sound.stopSpeech() }
+            },
+            button("captions", captionsEnabled ? "Subtitles on" : "Subtitles off") { self.toggle("relay-captions", \.captionsEnabled) },
+            button("preset", "Graphics · \(renderPreset.name)", "Battery, Balanced, Detail") {
+                let next = (self.renderPreset.rawValue + 1) % RenderPreset.allCases.count
+                self.renderPreset = RenderPreset.allCases[next]; self.defaults.set(next, forKey: "relay-render")
+            },
+            button("fov", wideView ? "Wide field of view" : "Standard field of view") { self.toggle("relay-wide-fov", \.wideView) },
+            button("invert", invertLook ? "Vertical look inverted" : "Vertical look standard") { self.toggle("relay-invert-look", \.invertLook) },
+            action("risk", "Patrol risk · \(campaign.difficulty.title)", "Cycle difficulty for this save",
+                   .setDifficulty(Difficulty.allCases[(campaign.difficulty.rawValue + 1) % Difficulty.allCases.count]))
+        ]
+    }
+
+    private func phoneChoices(_ app: PhoneApp) -> [Choice] {
+        switch app {
+        case .inbox, .orders:
+            return campaign.sortedOrders.map { order in
+                button("customer-\(order.customer.rawValue)", "\(order.customer.name) · \(order.accepted ? "Accepted" : (order.read ? "Offer" : "New offer"))",
+                       "\(order.quantity) × \(order.customer.recipe.name) · $\(order.payout)") { self.conversation(order.customer) }
+            }
+        case .contacts:
+            return Customer.allCases.filter { campaign.sales >= $0.unlock }.map { customer in
+                button("contact-\(customer.rawValue)", customer.name,
+                       "\(customer.home.name) · Relationship \(campaign.opinions[customer, default: 0])") { self.speak(customer.name, customer.quote) }
+            }
+        case .bank:
+            return [action("deposit", "Deposit $10", "", .deposit(10)), action("withdraw", "Withdraw $10", "", .withdraw(10))]
+        case .business:
+            return [action("van", "Buy cargo van", "$120 · adds 55 units of cargo storage at Room 6", .purchaseVan)]
+        case .crew:
+            return [
+                action("hire", "Hire June", "$55 plus $12 a day", .hire),
+                action("assign-glimmer", "Assign Glimmer", "Put a charge and sleeves in room storage.", .assign(.glimmer)),
+                action("assign-fizz", "Assign Moon Fizz", "Stock Fizz dust and sleeves in room storage.", .assign(.fizz)),
+                action("pause-worker", "Pause June’s assignment", "", .assign(nil))
+            ]
+        case .properties:
+            return Property.allCases.map { property in
+                if campaign.properties[property] != nil {
+                    return button("layout-\(property.rawValue)", "Configure \(property.name)", "Place, move, and rotate fixtures.") {
+                        self.layoutFixture = nil; self.show(.layout(property))
+                    }
+                }
+                return action("lease-\(property.rawValue)", "Lease \(property.name)", "$\(property.price)", .acquire(property))
+            }
+        case .stock:
+            return Recipe.allCases.map { recipe in
+                button(recipe.rawValue, recipe.name, "One fictional charge, \(recipe.units) sleeves, \(recipe.minutes) game minutes.") {
+                    self.message = "\(recipe.name) uses \(recipe.material.name). A tuned machine can produce Select stock."
+                }
+            }
+        }
+    }
+
+    private func storageChoices(_ pocket: Pocket) -> [Choice] {
+        Item.allCases.flatMap { item -> [Choice] in
+            var result: [Choice] = []
+            if campaign.amount(item, in: .bag) > 0 {
+                result.append(action("store-\(item.rawValue)", "Store \(item.name)", "\(campaign.amount(item)) in bag", .transfer(item, 1, .bag, pocket)))
+            }
+            if campaign.amount(item, in: pocket) > 0 {
+                result.append(action("retrieve-\(item.rawValue)", "Collect \(item.name)", "\(campaign.amount(item, in: pocket)) stored", .transfer(item, 1, pocket, .bag)))
+            }
+            return result
         }
     }
 }

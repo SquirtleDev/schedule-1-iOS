@@ -1,8 +1,8 @@
-name: Breakwater Relay iOS
+name: Nightshift Market iOS
 
 on:
   push:
-    branches: [codex/breakwater-relay, codex/relay-coastal-expansion, main]
+    branches: [codex/nightshift-rebuild, main]
     paths:
       - 'BreakwaterRelay/**'
       - '.github/workflows/breakwater-relay.yml'
@@ -49,12 +49,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/relay-package/Payload"
           ditto "$app" "$RUNNER_TEMP/relay-package/Payload/Relay.app"
           cd "$RUNNER_TEMP/relay-package"
-          /usr/bin/zip -qry BreakwaterRelay-unsigned.ipa Payload
-          /usr/bin/unzip -tq BreakwaterRelay-unsigned.ipa
+          /usr/bin/zip -qry NightshiftMarket-unsigned.ipa Payload
+          /usr/bin/unzip -tq NightshiftMarket-unsigned.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: BreakwaterRelay-unsigned
-          path: ${{ runner.temp }}/relay-package/BreakwaterRelay-unsigned.ipa
+          name: NightshiftMarket-unsigned
+          path: ${{ runner.temp }}/relay-package/NightshiftMarket-unsigned.ipa
           if-no-files-found: error
       - name: Test touch controls and saves on an iPhone simulator
         shell: bash
@@ -82,20 +82,20 @@ jobs:
             -parallel-testing-enabled NO \
             -resultBundlePath "$RUNNER_TEMP/RelayTouchTests.xcresult" CODE_SIGNING_ALLOWED=NO test
           app="$RUNNER_TEMP/relay-simulator/Build/Products/Release-iphonesimulator/Relay.app"
-          xcrun simctl uninstall "$phone" com.breakwaterrelay.game
+          xcrun simctl uninstall "$phone" com.nightshiftmarket.game
           xcrun simctl install "$phone" "$app"
           mkdir -p "$RUNNER_TEMP/relay-screens"
-          xcrun simctl launch "$phone" com.breakwaterrelay.game
+          xcrun simctl launch "$phone" com.nightshiftmarket.game
           sleep 8
           xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/relay-screens/title.png"
-          xcrun simctl terminate "$phone" com.breakwaterrelay.game
-          xcrun simctl launch --terminate-running-process "$phone" com.breakwaterrelay.game --scene-smoke
+          xcrun simctl terminate "$phone" com.nightshiftmarket.game
+          xcrun simctl launch --terminate-running-process "$phone" com.nightshiftmarket.game --scene-smoke
           sleep 8
           xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/relay-screens/district.png"
-          xcrun simctl launch --terminate-running-process "$phone" com.breakwaterrelay.game --workshop-smoke
+          xcrun simctl launch --terminate-running-process "$phone" com.nightshiftmarket.game --workshop-smoke
           sleep 8
           xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/relay-screens/workshop.png"
-          xcrun simctl launch --terminate-running-process "$phone" com.breakwaterrelay.game --crew-smoke
+          xcrun simctl launch --terminate-running-process "$phone" com.nightshiftmarket.game --crew-smoke
           sleep 8
           xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/relay-screens/crew.png"
           for shot in "$RUNNER_TEMP/relay-screens/"*.png; do
@@ -104,16 +104,16 @@ jobs:
             if (( height > width )); then sips -r 270 "$shot" >/dev/null; fi
           done
           xcrun simctl spawn "$phone" launchctl list > "$RUNNER_TEMP/relay-processes.txt"
-          grep -F 'UIKitApplication:com.breakwaterrelay.game' "$RUNNER_TEMP/relay-processes.txt"
+          grep -F 'UIKitApplication:com.nightshiftmarket.game' "$RUNNER_TEMP/relay-processes.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: BreakwaterRelay-simulator-screens
+          name: NightshiftMarket-simulator-screens
           path: ${{ runner.temp }}/relay-screens
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: BreakwaterRelay-touch-test-results
+          name: NightshiftMarket-touch-test-results
           path: ${{ runner.temp }}/RelayTouchTests.xcresult
           if-no-files-found: ignore
   signed:
@@ -131,7 +131,7 @@ jobs:
         run: bash BreakwaterRelay/export-ad-hoc.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: BreakwaterRelay-signed-Ad-Hoc
+          name: NightshiftMarket-signed-Ad-Hoc
           path: ${{ runner.temp }}/relay-export/*.ipa
           if-no-files-found: error
           retention-days: 7

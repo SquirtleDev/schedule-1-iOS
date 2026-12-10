@@ -1,67 +1,18 @@
 import Foundation
 
-enum Supply: String, CaseIterable, Codable {
-    case cable, filter, cell
-
-    var name: String {
-        switch self {
-        case .cable: "Cable"
-        case .filter: "Filter media"
-        case .cell: "Battery cell"
-        }
-    }
-
-    var price: Int {
-        switch self {
-        case .cable: 9
-        case .filter: 8
-        case .cell: 14
-        }
-    }
-}
-
-enum Product: String, CaseIterable, Codable {
-    case repair, water, beacon, repeater, lifeline
-
-    var name: String {
-        switch self {
-        case .repair: "Repair kit"
-        case .water: "Water cartridge"
-        case .beacon: "Signal beacon"
-        case .repeater: "Roof repeater"
-        case .lifeline: "Lifeline case"
-        }
-    }
-
-    var recipe: [(Supply, Int)] {
-        switch self {
-        case .repair: [(.cable, 2)]
-        case .water: [(.filter, 2), (.cable, 1)]
-        case .beacon: [(.cell, 2), (.cable, 1)]
-        case .repeater: [(.cell, 3), (.cable, 2)]
-        case .lifeline: [(.filter, 2), (.cell, 1), (.cable, 2)]
-        }
-    }
-
-    var recipeLabel: String {
-        recipe.map { "\($0.1) × \($0.0.name)" }.joined(separator: " + ")
-    }
-}
-
 enum Site: String, CaseIterable, Codable {
     case workshop, supply, clinic, pumping, tower
 
     var name: String {
         switch self {
-        case .workshop: "Relay workshop"
-        case .supply: "Dock supply"
-        case .clinic: "Lantern clinic"
-        case .pumping: "Tideworks"
-        case .tower: "Signal station"
+        case .workshop: "Room 6"
+        case .supply: "Fenn’s Hardware"
+        case .clinic: "Blue Hour Motel"
+        case .pumping: "Spin Cycle"
+        case .tower: "Freight Annex"
         }
     }
 
-    // Each coordinate is an exterior interaction point on a walkable surface.
     var location: (Float, Float) {
         switch self {
         case .workshop: (-13, 10)
@@ -74,219 +25,522 @@ enum Site: String, CaseIterable, Codable {
 
     var resident: String {
         switch self {
-        case .workshop: "Workshop"
-        case .supply: "Mina"
-        case .clinic: "Dr. Ames"
-        case .pumping: "Sol"
-        case .tower: "Inez"
+        case .workshop: "June"
+        case .supply: "Fenn"
+        case .clinic: "Val"
+        case .pumping: "Margo"
+        case .tower: "Dex"
         }
     }
 }
 
-struct Contract: Identifiable {
-    let id: String
-    let site: Site
-    let title: String
-    let description: String
-    let product: Product
-    let quantity: Int
-    let reward: Int
+enum Item: String, Codable, CaseIterable, Identifiable {
+    case emberSeed, fizzDust, sleeve, glimmer, fizz, selectGlimmer, selectFizz
 
-    static let campaign: [Contract] = [
-        .init(id: "lantern", site: .clinic, title: "Keep a light on",
-              description: "Dr. Ames is seeing patients by flashlight. Patch the clinic's supply line before the next ferry arrives.",
-              product: .repair, quantity: 1, reward: 70),
-        .init(id: "pumps", site: .pumping, title: "Below the floodline",
-              description: "Sol has the pumps moving again. Bring enough cartridges to flush the brackish water from the public taps.",
-              product: .water, quantity: 2, reward: 118),
-        .init(id: "relay", site: .tower, title: "A voice across the water",
-              description: "Inez heard a reply from the mainland. Deliver a pair of beacons and give the harbor a signal it can rely on.",
-              product: .beacon, quantity: 2, reward: 174),
-        .init(id: "nightshift", site: .clinic, title: "The night shift",
-              description: "Now that the ferries are moving, the clinic can set up a second ward. Bring backup hardware for both rooms.",
-              product: .repair, quantity: 3, reward: 140),
-        .init(id: "breakwater", site: .tower, title: "Breakwater Relay",
-              description: "A storm is due at dawn. Mark the outer channel so crews can keep the harbor open through the night.",
-              product: .beacon, quantity: 3, reward: 240),
-        .init(id: "rising", site: .pumping, title: "The water is rising",
-              description: "The storm pushed seawater into the old drainage tunnel. Drop a sealed lifeline case at the pumps. The tunnel crew can take it from there.",
-              product: .lifeline, quantity: 2, reward: 170),
-        .init(id: "bedside", site: .clinic, title: "Two beds left",
-              description: "We’ve got a bus full of evacuees and two beds left. The school gave us a spare room. Two lifeline cases will turn it into a field ward.",
-              product: .lifeline, quantity: 2, reward: 182),
-        .init(id: "roofline", site: .tower, title: "Above the waterline",
-              description: "The old station goes dead every time a wave hits the cables. I can move the relay onto the roof if you bring two repeaters.",
-              product: .repeater, quantity: 2, reward: 223),
-        .init(id: "dispute", site: .pumping, title: "The quiet pump",
-              description: "The council wants us to save the freight yard first. I think the east block should get water. Help me build another line so we can serve both.",
-              product: .repair, quantity: 4, reward: 172),
-        .init(id: "crossing", site: .supply, title: "Mina’s crossing",
-              description: "My boat can get through the inner harbor, but the fog is coming in. Bring three beacons and I’ll take a load of supplies to the island.",
-              product: .beacon, quantity: 3, reward: 220),
-        .init(id: "people", site: .clinic, title: "People on the island",
-              description: "Mina made it. She brought word that families stayed on the island. I’m sending a medic back with her. Pack enough equipment to give them a real chance.",
-              product: .lifeline, quantity: 4, reward: 315),
-        .init(id: "last-ferry", site: .tower, title: "The first ferry home",
-              description: "You can see the mainland lights tonight. Give me three roof repeaters and I can keep the crossing on the air after the ferries start bringing people home.",
-              product: .repeater, quantity: 3, reward: 360)
-    ]
-
-    var chapter: String {
-        switch id {
-        case "lantern", "pumps", "relay", "nightshift", "breakwater": "Restore the harbor"
-        case "rising", "bedside", "roofline", "dispute": "Ride out the storm"
-        default: "Reopen the crossing"
+    var id: String { rawValue }
+    var name: String {
+        switch self {
+        case .emberSeed: "Ember seed"
+        case .fizzDust: "Fizz dust"
+        case .sleeve: "Blank sleeve"
+        case .glimmer: "Glimmer"
+        case .fizz: "Moon Fizz"
+        case .selectGlimmer: "Select Glimmer"
+        case .selectFizz: "Select Moon Fizz"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .emberSeed: "sparkle"
+        case .fizzDust: "moon.stars"
+        case .sleeve: "envelope"
+        case .glimmer, .selectGlimmer: "diamond.fill"
+        case .fizz, .selectFizz: "moon.fill"
+        }
+    }
+    var price: Int {
+        switch self {
+        case .emberSeed: 7
+        case .fizzDust: 12
+        case .sleeve: 2
+        case .glimmer: 13
+        case .fizz: 20
+        case .selectGlimmer: 17
+        case .selectFizz: 24
+        }
+    }
+    var retail: Bool { self == .emberSeed || self == .fizzDust || self == .sleeve }
+    var description: String {
+        switch self {
+        case .emberSeed: "A fictional charge for the Glimmer machine."
+        case .fizzDust: "An imaginary shimmer used by the Moon Fizz machine."
+        case .sleeve: "Used to seal one unit of finished stock."
+        default: "Packaged fictional contraband. Check orders before selling spare stock."
         }
     }
 }
 
-struct Delivery: Equatable {
-    let product: Product
-    let quantity: Int
-    let reward: Int
+enum Recipe: String, Codable, CaseIterable, Identifiable {
+    case glimmer, fizz
+    var id: String { rawValue }
+    var name: String { self == .glimmer ? "Glimmer" : "Moon Fizz" }
+    var material: Item { self == .glimmer ? .emberSeed : .fizzDust }
+    var minutes: Int { self == .glimmer ? 10 : 20 }
+    var units: Int { self == .glimmer ? 2 : 3 }
+    func output(select: Bool) -> Item {
+        if self == .glimmer { return select ? .selectGlimmer : .glimmer }
+        return select ? .selectFizz : .fizz
+    }
 }
 
-enum RelayAction: Equatable {
-    case buy(Supply), sellSupply(Supply), sellProduct(Product), craft(Product)
-    case upgrade, hire, deliver(Site), rest, bonus(Site), delegate(Site)
+enum Pocket: String, CaseIterable, Codable {
+    case bag, stash, ground, trunk
+    var name: String {
+        switch self {
+        case .bag: "Bag"
+        case .stash: "Room storage"
+        case .ground: "Floor crate"
+        case .trunk: "Vehicle cargo"
+        }
+    }
+    var capacity: Int {
+        switch self {
+        case .bag: 28
+        case .stash: 100
+        case .ground: 40
+        case .trunk: 55
+        }
+    }
+}
+
+enum Property: String, Codable, CaseIterable, Identifiable {
+    case room, backroom, annex
+    var id: String { rawValue }
+    var name: String {
+        switch self {
+        case .room: "Room 6"
+        case .backroom: "Spin Cycle backroom"
+        case .annex: "Freight Annex"
+        }
+    }
+    var price: Int { self == .room ? 0 : (self == .backroom ? 95 : 250) }
+    var grid: Int { self == .room ? 3 : (self == .backroom ? 4 : 5) }
+}
+
+struct Fixture: Codable, Equatable, Identifiable {
+    enum Kind: String, Codable, CaseIterable {
+        case station, locker, chair
+        var price: Int { self == .station ? 48 : (self == .locker ? 15 : 8) }
+    }
+    let id: Int
+    let kind: Kind
+    var x: Int
+    var y: Int
+    var turns: Int
+}
+
+enum Customer: String, Codable, CaseIterable, Identifiable {
+    case val, margo, dex
+    var id: String { rawValue }
+    var name: String { rawValue.capitalized }
+    var home: Site { self == .val ? .clinic : (self == .margo ? .pumping : .tower) }
+    var recipe: Recipe { self == .val ? .glimmer : .fizz }
+    var unlock: Int { self == .val ? 0 : (self == .margo ? 1 : 4) }
+    var quote: String {
+        switch self {
+        case .val: "Room 9, beside the ice machine. I’ll buy two. If you hear the machine talking back, that’s normal."
+        case .margo: "I close the laundromat at eight. Bring Moon Fizz. The washing machines can wait."
+        case .dex: "Meet me at the freight office. I only buy in batches. My pockets are very organized."
+        }
+    }
+}
+
+struct Order: Codable, Equatable, Identifiable {
+    let id: Int
+    let customer: Customer
+    let quantity: Int
+    var payout: Int
+    var deadline: Int?
+    var countered = false
+    var read = false
+    var accepted: Bool { deadline != nil }
+}
+
+struct Batch: Codable, Equatable, Identifiable {
+    let id: Int
+    let recipe: Recipe
+    let finish: Int
+    let count: Int
+    let select: Bool
+    let automated: Bool
+}
+
+enum Difficulty: Int, Codable, CaseIterable {
+    case relaxed, standard, risky
+    var title: String { ["Relaxed", "Standard", "High risk"][rawValue] }
+}
+
+enum Command {
+    case buy(Item, Int), sell(Item), transfer(Item, Int, Pocket, Pocket)
+    case start(Recipe), pack(Int), service, tune
+    case read(Customer), accept(Customer), counter(Customer), deliver(Site, Customer)
+    case deposit(Int), withdraw(Int)
+    case acquire(Property), place(Property, Fixture.Kind, Int, Int), move(Property, Int, Int, Int), rotate(Property, Int)
+    case hire, assign(Recipe?), wait(Int), rest, purchaseVan, setDifficulty(Difficulty)
 }
 
 struct Campaign: Codable, Equatable {
-    static let upgradeCost = 65
-    static let hireCost = 90
-    static let carryLimit = 30
+    private(set) var cash = 26
+    private(set) var bank = 0
+    private(set) var revenue = 0
+    private(set) var expenses = 0
+    private(set) var sales = 0
+    private(set) var minute = 8 * 60
+    private(set) var inventory: [Pocket: [Item: Int]] = [
+        .bag: [.emberSeed: 1, .sleeve: 2]
+    ]
+    private(set) var orders: [Customer: Order] = [:]
+    private(set) var opinions: [Customer: Int] = [:]
+    private(set) var lastSale: [Customer: Int] = [:]
+    private(set) var batches: [Batch] = []
+    private(set) var properties: [Property: [Fixture]] = [.room: []]
+    private(set) var employee = false
+    private(set) var assignment: Recipe?
+    private(set) var workerPaid = false
+    private(set) var van = false
+    private(set) var tuned = false
+    private(set) var condition = 100
+    private(set) var heat = 0
+    private(set) var difficulty = Difficulty.standard
+    private(set) var nextID = 1
+    private(set) var expired = 0
 
-    private(set) var cash = 60
-    private(set) var supplies: [Supply: Int] = [.cable: 2]
-    private(set) var products: [Product: Int] = [:]
-    private(set) var stage = 0
-    private(set) var day = 1
-    private(set) var work = 0
-    private(set) var upgraded = false
-    private(set) var assistant = false
-    private(set) var completedJobs = 0
-    private(set) var lastBonusDay: [Site: Int] = [:]
+    init() { refreshOrders() }
 
-    var contract: Contract? {
-        Contract.campaign.indices.contains(stage) ? Contract.campaign[stage] : nil
+    var day: Int { minute / 1440 + 1 }
+    var hour: Int { minute % 1440 / 60 }
+    var time: String { String(format: "%02d:%02d", hour, minute % 60) }
+    var storyComplete: Bool { sales >= 8 && properties[.annex] != nil }
+    var unread: Int { orders.values.filter { !$0.read }.count }
+    var bagTotal: Int { count(in: .bag) }
+    var inventoryValue: Int {
+        inventory.values.reduce(0) { total, contents in
+            total + contents.reduce(0) { $0 + $1.key.price * $1.value }
+        }
+    }
+    var productionSlots: Int { min(4, 1 + properties.values.flatMap { $0 }.filter { $0.kind == .station }.count) }
+    var nextOrder: Order? {
+        sortedOrders.first { $0.accepted } ?? sortedOrders.first
+    }
+    var sortedOrders: [Order] { Customer.allCases.compactMap { orders[$0] } }
+    var chapter: String {
+        if storyComplete { return "Bellwether after hours" }
+        if sales == 0 { return "A key and twenty-six dollars" }
+        if sales < 4 { return "Word gets around" }
+        return "Somebody’s keeping score"
+    }
+    var objective: String {
+        if storyComplete { return "The annex is yours. Keep trading, building, and hiring out deliveries." }
+        if sales >= 8 { return "Lease the Freight Annex from Phone → Properties." }
+        if let order = nextOrder {
+            if !order.accepted { return "Open the phone and accept \(order.customer.name)’s offer." }
+            if stock(order.customer.recipe, in: .bag) >= order.quantity {
+                return "Bring \(order.quantity) × \(order.customer.recipe.name) to \(order.customer.home.name)."
+            }
+            if batches.contains(where: { $0.recipe == order.customer.recipe && !$0.automated }) {
+                return "Check the machine at Room 6. Wait for the timer, then pack the batch."
+            }
+            return "Start a \(order.customer.recipe.name) batch at Room 6. Buy supplies from Fenn when needed."
+        }
+        return "Wait a few minutes for new offers."
     }
 
-    var capacity: Int { 5 + (upgraded ? 2 : 0) + (assistant ? 2 : 0) }
-    var cargoCount: Int { supplies.values.reduce(0, +) + products.values.reduce(0, +) }
-    var reputation: Int { stage * 2 + completedJobs }
-    var finished: Bool { stage == Contract.campaign.count }
+    func amount(_ item: Item, in pocket: Pocket = .bag) -> Int { inventory[pocket]?[item, default: 0] ?? 0 }
+    func count(in pocket: Pocket) -> Int { inventory[pocket]?.values.reduce(0, +) ?? 0 }
+    func capacity(of pocket: Pocket) -> Int {
+        pocket == .stash ? pocket.capacity + 20 * properties.values.flatMap { $0 }.filter { $0.kind == .locker }.count : pocket.capacity
+    }
+    func stock(_ recipe: Recipe, in pocket: Pocket) -> Int {
+        amount(recipe.output(select: false), in: pocket) + amount(recipe.output(select: true), in: pocket)
+    }
+    func ready(_ batch: Batch) -> Bool { minute >= batch.finish }
 
-    func bonus(at site: Site) -> Delivery? {
-        guard stage >= 2, lastBonusDay[site] != day else { return nil }
-        switch site {
-        case .clinic: return .init(product: .repair, quantity: 1, reward: 34)
-        case .pumping: return .init(product: .water, quantity: 1, reward: 44)
-        case .tower: return .init(product: .beacon, quantity: 1, reward: 57)
-        default: return nil
+    private mutating func change(_ item: Item, in pocket: Pocket, by value: Int) {
+        let quantity = amount(item, in: pocket) + value
+        inventory[pocket, default: [:]][item] = quantity == 0 ? nil : quantity
+    }
+    private mutating func charge(_ value: Int) { cash -= value; expenses += value }
+    private mutating func earn(_ value: Int) { cash += value; revenue += value }
+    private mutating func makeID() -> Int { defer { nextID += 1 }; return nextID }
+
+    private mutating func refreshOrders() {
+        for customer in Customer.allCases where sales >= customer.unlock && orders[customer] == nil {
+            if let last = lastSale[customer], minute - last < 35 { continue }
+            let count = customer == .dex ? 3 : 2
+            let basic = customer == .val ? 46 : (customer == .margo ? 64 : 103)
+            let payout = basic + min(12, opinions[customer, default: 0] * 3)
+            orders[customer] = Order(id: makeID(), customer: customer, quantity: count, payout: payout)
         }
     }
 
-    func canPerform(_ action: RelayAction) -> Bool { rejection(for: action) == nil }
+    private mutating func advance(to target: Int) {
+        // Minute ticks ensure overnight wages and automation match a sequence of normal world updates.
+        guard target > minute else { return }
+        while minute < target {
+            minute += 1
+            if minute % 1440 == 0 && employee {
+                workerPaid = cash >= 12
+                if workerPaid { charge(12) }
+            }
+            if minute % 15 == 0 { heat = max(0, heat - 3) }
+            for customer in Customer.allCases {
+                if let deadline = orders[customer]?.deadline, minute > deadline {
+                    opinions[customer] = max(0, opinions[customer, default: 0] - 1)
+                    orders.removeValue(forKey: customer)
+                    lastSale[customer] = minute - 20
+                    expired += 1
+                }
+            }
+            automate()
+            refreshOrders()
+        }
+    }
 
-    func rejection(for action: RelayAction) -> String? {
-        switch action {
-        case let .buy(supply):
-            if cargoCount >= Self.carryLimit { return "Bag is full." }
-            if cash < supply.price { return "You need more credits." }
-        case let .sellSupply(supply):
-            if supplies[supply, default: 0] == 0 { return "None in your bag." }
-        case let .sellProduct(product):
-            if products[product, default: 0] == 0 { return "None in your bag." }
-        case let .craft(product):
-            if work >= capacity { return "Rest at the workshop to start a new shift." }
-            if product.recipe.contains(where: { supplies[$0.0, default: 0] < $0.1 }) {
-                return "Missing materials. Visit Dock Supply."
+    private mutating func automate() {
+        guard employee, workerPaid, let assignment else { return }
+        if let batch = batches.first(where: { $0.automated }) {
+            guard ready(batch), amount(.sleeve, in: .stash) >= batch.count,
+                  count(in: .stash) <= capacity(of: .stash) else { return }
+            change(.sleeve, in: .stash, by: -batch.count)
+            change(batch.recipe.output(select: batch.select), in: .stash, by: batch.count)
+            batches.removeAll { $0.id == batch.id }
+        }
+        if batches.count < productionSlots && amount(assignment.material, in: .stash) > 0 && condition >= 10 {
+            createBatch(assignment, from: .stash, automated: true)
+        }
+    }
+
+    private mutating func createBatch(_ recipe: Recipe, from pocket: Pocket, automated: Bool) {
+        change(recipe.material, in: pocket, by: -1)
+        let quality = tuned && condition >= 40
+        condition -= 10
+        let speed = tuned ? 5 : 0
+        batches.append(Batch(id: makeID(), recipe: recipe, finish: minute + recipe.minutes - speed,
+                             count: recipe.units, select: quality, automated: automated))
+    }
+
+    func issue(_ command: Command) -> String? {
+        switch command {
+        case let .buy(item, n):
+            guard item.retail, n > 0, n <= 10 else { return "That product isn’t on the shelf." }
+            if item == .fizzDust && sales == 0 { return "Complete Val’s first order to unlock Fizz dust." }
+            if cash < item.price * n { return "Not enough cash." }
+            if count(in: .bag) + n > capacity(of: .bag) { return "Your bag is full." }
+        case let .sell(item):
+            if amount(item) == 0 { return "There’s none in your bag." }
+        case let .transfer(item, n, from, to):
+            if n <= 0 || from == to || n > amount(item, in: from) { return "Invalid transfer." }
+            if (from == .trunk || to == .trunk) && !van { return "Buy a cargo van first." }
+            if n > capacity(of: to) - count(in: to) { return "\(to.name) is full." }
+        case let .start(recipe):
+            if recipe == .fizz && sales == 0 { return "Val’s first sale unlocks Moon Fizz." }
+            if batches.count >= productionSlots { return "All processing stations are occupied." }
+            if condition < 10 { return "Service the machine first." }
+            if amount(recipe.material) < 1 { return "Buy \(recipe.material.name) at Fenn’s." }
+        case let .pack(id):
+            guard let batch = batches.first(where: { $0.id == id && !$0.automated }) else { return "That batch is unavailable." }
+            if !ready(batch) { return "Ready in \(batch.finish - minute) minutes." }
+            if amount(.sleeve) < batch.count { return "Pack \(batch.count) blank sleeves in your bag." }
+        case .service:
+            if condition == 100 { return "The machine is serviced." }
+            if cash < 8 { return "Servicing costs $8." }
+        case .tune:
+            if tuned { return "The machine is already tuned." }
+            if cash < 44 { return "Tuning costs $44." }
+        case let .read(customer):
+            if orders[customer] == nil { return "No current conversation." }
+        case let .accept(customer):
+            guard let order = orders[customer], !order.accepted else { return "There’s no offer to accept." }
+            if order.quantity < 1 { return "This offer is invalid." }
+        case let .counter(customer):
+            guard let order = orders[customer], !order.accepted, !order.countered else { return "You already have the final quote." }
+        case let .deliver(site, customer):
+            guard site == customer.home, let order = orders[customer], order.accepted else { return "No delivery is due here." }
+            if stock(customer.recipe, in: .bag) < order.quantity { return "Bring \(order.quantity) × \(customer.recipe.name) in your bag." }
+        case let .deposit(n):
+            if n <= 0 || n > cash { return "Not enough cash." }
+        case let .withdraw(n):
+            if n <= 0 || n > bank { return "Not enough in the bank." }
+        case let .acquire(property):
+            if properties[property] != nil { return "You already lease this space." }
+            if property == .annex && sales < 4 { return "Make four sales to unlock the annex." }
+            if cash < property.price { return "Not enough cash." }
+        case let .place(property, kind, x, y):
+            guard let fixtures = properties[property] else { return "Lease the property first." }
+            if cash < kind.price { return "Not enough cash." }
+            if !validTile(property, x, y) || fixtures.contains(where: { $0.x == x && $0.y == y }) { return "That tile is occupied or outside the room." }
+        case let .move(property, id, x, y):
+            guard let fixtures = properties[property], fixtures.contains(where: { $0.id == id }) else { return "Fixture unavailable." }
+            if !validTile(property, x, y) || fixtures.contains(where: { $0.id != id && $0.x == x && $0.y == y }) {
+                return "That tile is occupied or outside the room."
             }
-        case .upgrade:
-            if upgraded { return "Workbench is already upgraded." }
-            if cash < Self.upgradeCost { return "You need more credits." }
+        case let .rotate(property, id):
+            if properties[property]?.contains(where: { $0.id == id }) != true { return "Fixture unavailable." }
         case .hire:
-            if assistant { return "Rook is already on your crew." }
-            if !upgraded { return "Upgrade the workbench to make room for Rook." }
-            if cash < Self.hireCost { return "You need more credits." }
-        case let .deliver(site):
-            guard let contract, contract.site == site else { return "No story delivery is due here." }
-            if products[contract.product, default: 0] < contract.quantity {
-                return "Pack \(contract.quantity) × \(contract.product.name) first."
-            }
-        case let .bonus(site):
-            guard let delivery = bonus(at: site) else { return "No order available this shift." }
-            if products[delivery.product, default: 0] < delivery.quantity {
-                return "Pack \(delivery.quantity) × \(delivery.product.name) first."
-            }
-        case let .delegate(site):
-            guard assistant else { return "Hire Rook to delegate an order." }
-            guard let delivery = bonus(at: site) else { return "No order available this shift." }
-            let reserved = contract?.product == delivery.product ? contract?.quantity ?? 0 : 0
-            if products[delivery.product, default: 0] - reserved < delivery.quantity {
-                return "Pack spare \(delivery.product.name). Your story cargo is reserved."
-            }
-        case .rest:
+            if employee { return "June is already on payroll." }
+            if sales < 2 || cash < 55 { return "Hire June after two sales with $55 cash." }
+        case let .assign(recipe):
+            if !employee { return "Hire June first." }
+            if recipe != nil && !workerPaid { return "June is off shift. Fund tomorrow’s $12 wages and rest." }
+        case let .wait(n):
+            if n < 1 || n > 60 { return "Choose a shorter wait." }
+        case .purchaseVan:
+            if van { return "You own the van." }
+            if sales < 3 || cash < 120 { return "Requires three sales and $120 cash." }
+        case .rest, .setDifficulty:
             break
         }
         return nil
     }
 
+    private func validTile(_ property: Property, _ x: Int, _ y: Int) -> Bool {
+        (0..<property.grid).contains(x) && (0..<property.grid).contains(y)
+    }
+
     @discardableResult
-    mutating func perform(_ action: RelayAction) -> String {
-        if let rejection = rejection(for: action) { return rejection }
-        switch action {
-        case let .buy(supply):
-            cash -= supply.price
-            supplies[supply, default: 0] += 1
-            return "Packed \(supply.name)."
-        case let .sellSupply(supply):
-            supplies[supply, default: 0] -= 1
-            cash += supply.price / 2
-            return "Traded one \(supply.name)."
-        case let .sellProduct(product):
-            products[product, default: 0] -= 1
-            cash += product.recipe.reduce(0) { $0 + $1.0.price * $1.1 } / 2
-            return "Traded one \(product.name)."
-        case let .craft(product):
-            for (supply, count) in product.recipe { supplies[supply, default: 0] -= count }
-            products[product, default: 0] += 1
-            work += 1
-            return "Packed \(product.name)."
-        case .upgrade:
-            cash -= Self.upgradeCost
-            upgraded = true
-            return "Workbench upgraded. Two extra builds each shift."
-        case .hire:
-            cash -= Self.hireCost
-            assistant = true
-            return "Rook joined the crew. Two extra builds each shift."
-        case let .deliver(site):
-            guard let contract else { return "No story delivery is due here." }
-            products[contract.product, default: 0] -= contract.quantity
-            cash += contract.reward
-            stage += 1
-            return finished ? "The coast can hear us. Campaign complete." : "\(site.resident) paid \(contract.reward) credits."
-        case let .bonus(site):
-            guard let delivery = bonus(at: site) else { return "No order available this shift." }
-            products[delivery.product, default: 0] -= delivery.quantity
-            cash += delivery.reward
-            completedJobs += 1
-            lastBonusDay[site] = day
-            return "Order delivered. +\(delivery.reward) credits."
-        case let .delegate(site):
-            guard let delivery = bonus(at: site) else { return "No order available this shift." }
-            perform(.bonus(site))
-            return "Rook delivered the order to \(site.name). +\(delivery.reward) credits."
-        case .rest:
-            day += 1
-            work = 0
-            // The harbor cooperative replenishes basic stock each shift.
-            let kit: [(Supply, Int)] = [(.cable, 2), (.filter, 1), (.cell, 1)]
-            for (supply, count) in kit {
-                supplies[supply, default: 0] += min(count, Self.carryLimit - cargoCount)
+    mutating func perform(_ command: Command) -> String {
+        if let issue = issue(command) { return issue }
+        switch command {
+        case let .buy(item, n):
+            charge(item.price * n)
+            change(item, in: .bag, by: n)
+            return "Bought \(n) × \(item.name)."
+        case let .sell(item):
+            change(item, in: .bag, by: -1)
+            earn(max(1, item.price / 2))
+            return "Sold one \(item.name)."
+        case let .transfer(item, n, from, to):
+            change(item, in: from, by: -n)
+            change(item, in: to, by: n)
+            return "Moved \(n) × \(item.name) to \(to.name)."
+        case let .start(recipe):
+            createBatch(recipe, from: .bag, automated: false)
+            return "\(recipe.name) batch started."
+        case let .pack(id):
+            guard let batch = batches.first(where: { $0.id == id }) else { return "Batch unavailable." }
+            change(.sleeve, in: .bag, by: -batch.count)
+            change(batch.recipe.output(select: batch.select), in: .bag, by: batch.count)
+            batches.removeAll { $0.id == id }
+            return "Packed \(batch.count) × \(batch.recipe.name)."
+        case .service:
+            charge(8)
+            condition = 100
+            return "Machine serviced."
+        case .tune:
+            charge(44)
+            tuned = true
+            return "Tuning improves quality and processing speed."
+        case let .read(customer):
+            orders[customer]?.read = true
+            return customer.quote
+        case let .accept(customer):
+            orders[customer]?.deadline = minute + 180
+            orders[customer]?.read = true
+            return "Meet \(customer.name) at \(customer.home.name)."
+        case let .counter(customer):
+            let bonus = opinions[customer, default: 0] > 0 ? 10 : 4
+            orders[customer]?.payout += bonus
+            orders[customer]?.countered = true
+            orders[customer]?.read = true
+            return "\(customer.name) added $\(bonus)."
+        case let .deliver(_, customer):
+            guard let order = orders.removeValue(forKey: customer) else { return "Order unavailable." }
+            let recipe = customer.recipe
+            let basic = min(order.quantity, amount(recipe.output(select: false)))
+            let premium = order.quantity - basic
+            change(recipe.output(select: false), in: .bag, by: -basic)
+            change(recipe.output(select: true), in: .bag, by: -premium)
+            let paid = order.payout + 4 * premium
+            earn(paid)
+            sales += 1
+            opinions[customer, default: 0] += 1 + min(1, premium)
+            lastSale[customer] = minute
+            heat = min(125, heat + (difficulty == .relaxed ? 6 : (difficulty == .standard ? 17 : 26)))
+            refreshOrders()
+            if heat >= 100 {
+                let fine = min(cash, difficulty == .risky ? 35 : 20)
+                charge(fine)
+                heat = 32
+                return "Sale paid $\(paid). Town patrol charged $\(fine), and your operation stays open."
             }
-            return "Shift \(day). The co-op left spare materials at the bench."
+            return "\(customer.name) paid $\(paid)."
+        case let .deposit(n):
+            cash -= n; bank += n
+            return "Deposited $\(n)."
+        case let .withdraw(n):
+            bank -= n; cash += n
+            return "Withdrew $\(n)."
+        case let .acquire(property):
+            charge(property.price)
+            properties[property] = []
+            return "Leased \(property.name)."
+        case let .place(property, kind, x, y):
+            charge(kind.price)
+            let fixture = Fixture(id: makeID(), kind: kind, x: x, y: y, turns: 0)
+            properties[property, default: []].append(fixture)
+            return "Placed \(kind.rawValue)."
+        case let .move(property, id, x, y):
+            if let index = properties[property]?.firstIndex(where: { $0.id == id }) {
+                properties[property]?[index].x = x
+                properties[property]?[index].y = y
+            }
+            return "Fixture moved."
+        case let .rotate(property, id):
+            if let index = properties[property]?.firstIndex(where: { $0.id == id }),
+               let fixture = properties[property]?[index] {
+                properties[property]?[index].turns = (fixture.turns + 1) % 4
+            }
+            return "Fixture rotated."
+        case .hire:
+            charge(55)
+            employee = true
+            workerPaid = true
+            return "June joined. Stock the room storage and assign a recipe."
+        case let .assign(recipe):
+            assignment = recipe
+            automate()
+            return recipe.map { "June is assigned to \($0.name)." } ?? "June’s assignment is paused."
+        case let .wait(n):
+            advance(to: minute + n)
+            return "It’s now \(time)."
+        case .rest:
+            advance(to: ((minute / 1440) + 1) * 1440 + 480)
+            return "Day \(day). June checks payroll at midnight."
+        case .purchaseVan:
+            charge(120)
+            van = true
+            return "Cargo van purchased. Vehicle storage is now available."
+        case let .setDifficulty(value):
+            difficulty = value
+            return "\(value.title) risk selected."
         }
+    }
+
+    var isValid: Bool {
+        guard cash >= 0, bank >= 0, revenue >= 0, expenses >= 0, sales >= 0, minute >= 0,
+              minute < 144_000_000, (0...100).contains(condition), (0...125).contains(heat),
+              properties[.room] != nil, nextID > 0 else { return false }
+        for pocket in Pocket.allCases {
+            let contents = Array(inventory[pocket, default: [:]].values)
+            if contents.contains(where: { $0 <= 0 || $0 > 500 }) || contents.reduce(0, +) > capacity(of: pocket) { return false }
+        }
+        for (property, fixtures) in properties {
+            if fixtures.contains(where: { !validTile(property, $0.x, $0.y) || !(0..<4).contains($0.turns) }) { return false }
+            if Set(fixtures.map { $0.x + $0.y * property.grid }).count != fixtures.count { return false }
+        }
+        let ids = batches.map(\.id) + orders.values.map(\.id) + properties.values.flatMap { $0 }.map(\.id)
+        return Set(ids).count == ids.count && ids.allSatisfy { $0 > 0 && $0 < nextID }
+            && batches.allSatisfy { (1...3).contains($0.count) }
+            && orders.allSatisfy { $0.key == $0.value.customer && (1...3).contains($0.value.quantity) && $0.value.payout > 0 }
     }
 }

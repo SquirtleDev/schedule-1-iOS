@@ -3,93 +3,134 @@ import XCTest
 @testable import RelayCore
 
 final class CampaignTests: XCTestCase {
-    func testStoryCanBeCompletedAndRoundTripsThroughSave() throws {
-        var campaign = Campaign()
-        for contract in Contract.campaign {
-            XCTAssertEqual(campaign.contract?.id, contract.id)
-            for _ in 0..<contract.quantity {
-                if campaign.work == campaign.capacity { campaign.perform(.rest) }
-                for (supply, count) in contract.product.recipe {
-                    while campaign.supplies[supply, default: 0] < count {
-                        guard campaign.canPerform(.buy(supply)) else {
-                            return XCTFail("Campaign ran out of credits in \(contract.id)")
-                        }
-                        campaign.perform(.buy(supply))
-                    }
-                }
-                XCTAssertTrue(campaign.canPerform(.craft(contract.product)))
-                campaign.perform(.craft(contract.product))
-            }
-            XCTAssertTrue(campaign.canPerform(.deliver(contract.site)))
-            campaign.perform(.deliver(contract.site))
-            let save = try JSONEncoder().encode(campaign)
-            XCTAssertEqual(try JSONDecoder().decode(Campaign.self, from: save), campaign)
+    func testStoryRouteFromNothingThroughEightSalesToAnnex() throws {
+        var game = Campaign()
+        for _ in 0..<8 { try sellToVal(&game) }
+        XCTAssertEqual(game.sales, 8)
+        XCTAssertGreaterThanOrEqual(game.cash, Property.annex.price)
+        XCTAssertNil(game.issue(.acquire(.annex)))
+        game.perform(.acquire(.annex))
+        XCTAssertTrue(game.storyComplete)
+        XCTAssertTrue(game.isValid)
+    }
+
+    private func sellToVal(_ game: inout Campaign) throws {
+        if game.orders[.val] == nil { game.perform(.wait(35)) }
+        XCTAssertNil(game.issue(.accept(.val)))
+        game.perform(.accept(.val))
+        if game.amount(.emberSeed) == 0 { game.perform(.buy(.emberSeed, 1)) }
+        if game.amount(.sleeve) < 2 { game.perform(.buy(.sleeve, 2 - game.amount(.sleeve))) }
+        game.perform(.start(.glimmer))
+        let batch = try XCTUnwrap(game.batches.last)
+        game.perform(.wait(10))
+        XCTAssertNil(game.issue(.pack(batch.id)))
+        game.perform(.pack(batch.id))
+        XCTAssertNil(game.issue(.deliver(.clinic, .val)))
+        game.perform(.deliver(.clinic, .val))
+    }
+
+    func testInvalidTransfersAndBatchActionsAreAtomic() throws {
+        var game = Campaign()
+        let initial = game
+        for action: Command in [.transfer(.emberSeed, -1, .bag, .stash), .transfer(.emberSeed, 2, .bag, .stash),
+                                .transfer(.emberSeed, 1, .bag, .trunk), .withdraw(10), .buy(.emberSeed, Int.max),
+                                .deliver(.clinic, .val), .pack(99), .place(.annex, .chair, 0, 0)] {
+            XCTAssertNotNil(game.issue(action))
+            game.perform(action)
+            XCTAssertEqual(game, initial)
         }
-        XCTAssertTrue(campaign.finished)
-        XCTAssertNil(campaign.contract)
-        XCTAssertEqual(campaign.reputation, 24)
+        game.perform(.transfer(.emberSeed, 1, .bag, .stash))
+        XCTAssertEqual(game.amount(.emberSeed, in: .stash), 1)
+        XCTAssertEqual(game.amount(.emberSeed), 0)
+        game.perform(.transfer(.emberSeed, 1, .stash, .bag))
+        XCTAssertEqual(game, initial)
+        game.perform(.start(.glimmer))
+        let batch = try XCTUnwrap(game.batches.first)
+        XCTAssertNotNil(game.issue(.pack(batch.id)))
+        game.perform(.wait(10))
+        game.perform(.pack(batch.id))
+        XCTAssertEqual(game.amount(.glimmer), 2)
+        let packed = game
+        game.perform(.pack(batch.id))
+        XCTAssertEqual(game, packed)
     }
 
-    func testRejectedActionsDoNotChangeState() {
-        var campaign = Campaign()
-        let initial = campaign
-        for action: RelayAction in [.deliver(.clinic), .deliver(.tower), .craft(.beacon), .hire, .upgrade] {
-            XCTAssertFalse(campaign.canPerform(action))
-            XCTAssertFalse(campaign.perform(action).isEmpty)
-            XCTAssertEqual(campaign, initial)
-        }
+    func testOfferExpirationAndLocation() {
+        var game = Campaign()
+        game.perform(.counter(.val))
+        XCTAssertEqual(game.orders[.val]?.payout, 50)
+        XCTAssertNotNil(game.issue(.counter(.val)))
+        game.perform(.accept(.val))
+        XCTAssertNotNil(game.issue(.deliver(.tower, .val)))
+        for _ in 0..<4 { game.perform(.wait(60)) }
+        XCTAssertEqual(game.expired, 1)
+        XCTAssertEqual(game.orders[.val]?.accepted, false)
+        XCTAssertEqual(game.sales, 0)
     }
 
-    func testShiftSuppliesKeepRecoveryPossibleWithoutExceedingBagLimit() {
-        var campaign = Campaign()
-        for _ in 0..<20 { campaign.perform(.rest) }
-        XCTAssertEqual(campaign.cargoCount, Campaign.carryLimit)
-        XCTAssertGreaterThanOrEqual(campaign.supplies[.cell, default: 0], 2)
-        XCTAssertFalse(campaign.canPerform(.buy(.cell)))
-        campaign.perform(.craft(.beacon))
-        XCTAssertLessThan(campaign.cargoCount, Campaign.carryLimit)
-        let cash = campaign.cash
-        campaign.perform(.sellProduct(.beacon))
-        XCTAssertGreaterThan(campaign.cash, cash)
-        XCTAssertEqual(campaign.products[.beacon], 0)
+    func testWorkerUsesStorageAndSleevesAndPaysLaterWages() throws {
+        var game = Campaign()
+        try sellToVal(&game)
+        try sellToVal(&game)
+        game.perform(.hire)
+        XCTAssertTrue(game.employee)
+        game.perform(.buy(.emberSeed, 1))
+        game.perform(.buy(.sleeve, 2))
+        game.perform(.transfer(.emberSeed, 1, .bag, .stash))
+        game.perform(.transfer(.sleeve, 2, .bag, .stash))
+        game.perform(.assign(.glimmer))
+        XCTAssertEqual(game.batches.first?.automated, true)
+        game.perform(.wait(10))
+        XCTAssertEqual(game.amount(.glimmer, in: .stash), 2)
+        XCTAssertEqual(game.amount(.sleeve, in: .stash), 0)
+        XCTAssertEqual(game.amount(.glimmer), 0)
+        let cash = game.cash
+        game.perform(.rest)
+        XCTAssertEqual(game.cash, cash - 12)
+        XCTAssertEqual(game.day, 2)
+        XCTAssertTrue(game.workerPaid)
     }
 
-    func testShiftCapacityRejectsAnExtraBuildAndResetsOnRest() {
-        var campaign = Campaign()
-        for _ in 0..<5 { campaign.perform(.rest) }
-        for _ in 0..<5 { campaign.perform(.craft(.repair)) }
-        XCTAssertEqual(campaign.work, campaign.capacity)
-        let before = campaign
-        campaign.perform(.craft(.repair))
-        XCTAssertEqual(campaign, before)
-        campaign.perform(.rest)
-        XCTAssertTrue(campaign.canPerform(.craft(.repair)))
+    func testLayoutMoveRotationAndCollision() throws {
+        var game = Campaign()
+        game.perform(.place(.room, .chair, 0, 0))
+        let chair = try XCTUnwrap(game.properties[.room]?.first)
+        XCTAssertNotNil(game.issue(.place(.room, .chair, 0, 0)))
+        game.perform(.rotate(.room, chair.id))
+        game.perform(.move(.room, chair.id, 2, 2))
+        XCTAssertEqual(game.properties[.room]?.first?.turns, 1)
+        XCTAssertEqual(game.properties[.room]?.first?.x, 2)
+        XCTAssertNotNil(game.issue(.move(.room, chair.id, 3, 2)))
     }
 
-    func testWorkLimitUpgradesAndDailyOrders() {
-        var campaign = Campaign()
-        campaign.perform(.craft(.repair))
-        campaign.perform(.deliver(.clinic))
-        campaign.perform(.upgrade)
-        XCTAssertEqual(campaign.capacity, 7)
-        campaign.perform(.rest)
-        campaign.perform(.rest)
-        for _ in 0..<2 { campaign.perform(.buy(.filter)) }
-        for _ in 0..<2 { campaign.perform(.craft(.water)) }
-        XCTAssertTrue(campaign.canPerform(.deliver(.pumping)))
-        campaign.perform(.deliver(.pumping))
-        campaign.perform(.hire)
-        XCTAssertEqual(campaign.capacity, 9)
-        campaign.perform(.craft(.beacon))
-        XCTAssertEqual(campaign.products[.beacon], 1)
-        XCTAssertFalse(campaign.canPerform(.delegate(.tower)))
-        campaign.perform(.buy(.cable))
-        campaign.perform(.craft(.repair))
-        XCTAssertTrue(campaign.canPerform(.delegate(.clinic)))
-        campaign.perform(.delegate(.clinic))
-        XCTAssertEqual(campaign.completedJobs, 1)
-        XCTAssertNil(campaign.bonus(at: .clinic))
-        campaign.perform(.rest)
-        XCTAssertNotNil(campaign.bonus(at: .clinic))
+    func testBankReconcilesWithoutChangingRevenue() {
+        var game = Campaign()
+        game.perform(.deposit(10))
+        XCTAssertEqual(game.cash, 16)
+        XCTAssertEqual(game.bank, 10)
+        XCTAssertEqual(game.revenue, 0)
+        game.perform(.withdraw(10))
+        XCTAssertEqual(game, Campaign())
+    }
+
+    func testAtomicSaveCorruptionBackupRecoveryAndInvalidWrite() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = SaveStore(directory: directory)
+        var snapshot = RunSnapshot(campaign: Campaign(), x: -13, z: 12, yaw: 0)
+        let first = snapshot
+        try store.write(snapshot)
+        snapshot.campaign.perform(.deposit(10))
+        try store.write(snapshot)
+        XCTAssertEqual(store.load()?.snapshot, snapshot)
+        var invalid = snapshot
+        invalid.x = 100
+        XCTAssertThrowsError(try store.write(invalid))
+        XCTAssertEqual(store.load()?.snapshot, snapshot)
+        try Data("corrupt".utf8).write(to: directory.appendingPathComponent("active.json"))
+        XCTAssertEqual(store.load()?.snapshot, first)
+        XCTAssertEqual(store.load()?.recovered, true)
+        try store.write(snapshot)
+        XCTAssertEqual(store.load()?.snapshot, snapshot)
     }
 }
