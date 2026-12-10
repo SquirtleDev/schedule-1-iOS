@@ -2,7 +2,7 @@
 
 The new Drive ID is 1YqtJTMzScDC-lDoIZw-ZBUapVjQaTHOR. OAuth refresh and the complete verified download succeeded after the credentials were updated. The [verified archive checkpoint](VERIFIED_MONO.md) records the results. Keep downloads, inventories, recovered data and game-derived build outputs outside Git.
 
-The [Unity export checkpoint](UNITY_EXPORT.md) covers the fixture build, original menu export, shader sources and Mono diagnosis.
+The [Unity export checkpoint](UNITY_EXPORT.md) covers the fixture build, original menu export, shader sources and Mono diagnosis. The [native path checkpoint](NATIVE_PATHS.md) records reflection-only loading, the minimal AOT reproducer and the stock Apple import audit.
 
 ## Private intake
 

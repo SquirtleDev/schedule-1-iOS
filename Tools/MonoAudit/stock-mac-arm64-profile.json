@@ -1,0 +1,34 @@
+{
+  "unityVersion": "2022.3.62f2",
+  "runtimeVersion": "6.13.0 (explicit/98b53367)",
+  "input": "official Unity stock macOS Mono player, release ARM64 variation",
+  "applePlatform": "macOS",
+  "auditStatus": "stock macOS Mono embedding library loaded on macOS; iPhoneOS conversion unverified",
+  "auditRun": 48647726595,
+  "sdkGap": {
+    "UnityPlayer": { "missingSymbols": 1, "provider": "bundled UnityPlayer.dylib" },
+    "UnityPlayer.dylib": {
+      "missingSymbols": 109,
+      "byProvider": {
+        "CoreGraphics": 25,
+        "AppKit": 25,
+        "OpenGL": 15,
+        "CoreVideo": 15,
+        "Carbon": 11,
+        "Security": 11,
+        "CoreServices": 3,
+        "AVFoundation": 2,
+        "IOKit": 1,
+        "Foundation": 1
+      }
+    },
+    "libmonobdwgc-2.0.dylib": { "missingSymbols": 0 }
+  },
+  "requiresValidation": [
+    "per-library iPhoneOS symbol bind routing and library re-exports",
+    "foreground lifecycle, display, accessibility, input and audio behavior",
+    "Metal-only startup and scene shader compatibility",
+    "Mono AOT indirect native wrapper support",
+    "authorized ARM64 Apple game player data and platform ownership integration"
+  ]
+}
