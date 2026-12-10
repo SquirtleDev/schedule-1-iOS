@@ -95,7 +95,7 @@ ipa="${ipa_files[0]}"
 ditto -x -k "$ipa" "$scratch_dir/unpacked"
 app="$scratch_dir/unpacked/Payload/Probe.app"
 codesign --verify --deep --strict "$app"
-xcrun lipo -verify_arch arm64 "$app/Probe"
+xcrun lipo "$app/Probe" -verify_arch arm64
 test -s "$app/embedded.mobileprovision"
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = "$bundle_id"
 shasum -a 256 "$ipa"

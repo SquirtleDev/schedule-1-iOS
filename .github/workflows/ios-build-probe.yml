@@ -30,7 +30,7 @@ jobs:
             -configuration Release -sdk iphoneos \
             CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             "CONFIGURATION_BUILD_DIR=$RUNNER_TEMP/unsigned" build
-          xcrun lipo -verify_arch arm64 "$RUNNER_TEMP/unsigned/Probe.app/Probe"
+          xcrun lipo "$RUNNER_TEMP/unsigned/Probe.app/Probe" -verify_arch arm64
           xcrun vtool -show-build "$RUNNER_TEMP/unsigned/Probe.app/Probe"
       - name: Archive, export, and verify signed IPA
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.signed }}
