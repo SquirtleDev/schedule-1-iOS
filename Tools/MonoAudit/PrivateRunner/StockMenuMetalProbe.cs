@@ -27,6 +27,7 @@ public static class StockMenuMetalProbe
     [Serializable]
     private sealed class Source
     {
+        public string guid = null;
         public string shaderAsset = null;
         public string shaderName = null;
         public MaterialInput[] materials = null;
@@ -47,6 +48,8 @@ public static class StockMenuMetalProbe
         int stages = 0;
         int failures = 0;
         int bindings = 0;
+        int materialAssets = 0;
+        int shaderIdentities = 0;
         foreach (var source in manifest.shaders)
         {
             if (!PassNames.ContainsKey(source.shaderName) || source.materials.Length == 0)
@@ -59,9 +62,14 @@ public static class StockMenuMetalProbe
                 continue;
             }
             shaderCount++;
+            if (AssetDatabase.TryGetGUIDAndLocalFileIdentifier(shader, out string guid, out long fileId) &&
+                guid == source.guid && fileId == 4800000)
+                shaderIdentities++;
             bindings += source.materials.Count(input =>
             {
                 var material = AssetDatabase.LoadAssetAtPath<Material>(input.path);
+                if (material != null)
+                    materialAssets++;
                 return material != null && material.shader == shader;
             });
             var variants = source.materials.Select(input => input.keywords.OrderBy(keyword => keyword).ToArray())
@@ -85,7 +93,9 @@ public static class StockMenuMetalProbe
             }
         }
         Debug.Log($"PRIVATE_MENU_STOCK_METAL shaders={shaderCount} materials={materialCount} bound={bindings} stages={stages} failures={failures}");
-        return shaderCount == PassNames.Count && materialCount == 94 && bindings == materialCount &&
+        Debug.Log($"PRIVATE_MENU_STOCK_ASSET_IDENTITIES shaders={shaderIdentities} materials={materialAssets}");
+        return shaderCount == PassNames.Count && shaderIdentities == shaderCount &&
+            materialCount == 94 && bindings == materialCount &&
             stages > 0 && failures == 0;
     }
 

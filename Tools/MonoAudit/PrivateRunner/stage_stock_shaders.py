@@ -88,13 +88,33 @@ def stage_stock_shaders(project, work, unity_contents):
             saved.parent.mkdir(parents=True, exist_ok=True)
             (project / relative).rename(saved)
     shutil.copytree(overlay / "Assets", project / "Assets", dirs_exist_ok=True)
+    migrate_shader_pointers(project, work, {item["guid"] for item in mappings})
     return probe_input
+
+
+def migrate_shader_pointers(project, work, ids):
+    # A ShaderImporter object keeps the Shader GUID/file ID but uses an imported
+    # asset reference (3), whereas the recovered native .asset reference is 2.
+    pointer = re.compile(rb"(\bm_Shader:\s*\{fileID: 4800000, guid: ([0-9a-f]{32}), type: )2(?=\})")
+    encoded_ids = {item.encode("ascii") for item in ids}
+    for material in (project / "Assets").rglob("*.mat"):
+        original = material.read_bytes()
+        updated = pointer.sub(
+            lambda match: match[1] + b"3" if match[2] in encoded_ids else match[0],
+            original,
+        )
+        if original != updated:
+            backup = work / "original-materials" / material.relative_to(project)
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            backup.write_bytes(original)
+            material.write_bytes(updated)
 
 
 def write_material_manifest(project, work, mappings):
     menu = (project / "Assets/Scenes/Menu.unity").read_text()
     dependencies = set(re.findall(r"\bguid: ([0-9a-f]{32})", menu))
-    by_shader = {entry["guid"]: {"shaderAsset": entry["with"], "shaderName": entry["shader"], "materials": []}
+    by_shader = {entry["guid"]: {"guid": entry["guid"], "shaderAsset": entry["with"],
+                               "shaderName": entry["shader"], "materials": []}
                  for entry in mappings}
     for meta in (project / "Assets").rglob("*.mat.meta"):
         match = GUID.search(meta.read_text())

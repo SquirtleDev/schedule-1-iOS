@@ -71,4 +71,7 @@ if raw_menu_log:
                        raw_menu_log)
     if metal:
         result["stockMetalProbe"] = dict(zip(("shaders", "materials", "bound", "stages", "failures"), map(int, metal[-1])))
+    identities = re.findall(r"PRIVATE_MENU_STOCK_ASSET_IDENTITIES shaders=(\d+) materials=(\d+)", raw_menu_log)
+    if identities:
+        result["stockAssetIdentities"] = dict(zip(("shaders", "materials"), map(int, identities[-1])))
 print(json.dumps(result, sort_keys=True))
