@@ -156,6 +156,16 @@ The official Unity iOS module provides an exact engine-format baseline in `Playb
 
 The probe now also writes private channel trailers and named packed parameter blobs for those 11 stages. The trailer encoder independently reproduces all 58 official stock trailers, including vertex semantic masks and the eight-byte fragment trailer. The parameter writer round-trips the material and engine buffer names, slots, sizes and member offsets through the versioned reader. Its regenerated MSL is byte-identical to the source compiled by the hosted run. The original shader still needs a proven Unity asset table with the correct program header, variant-selection data and material readback. The other five graphs need remaining reflection and layout work for their richer resource and struct records.
 
+The private serialized-asset packer now re-encodes all 58 official Unity Metal program records byte-for-byte as a format control. It built a Metal-only copy of the original Particle Shader in private staging with 40 stage and parameter records and all 34 original variants. Reopening the asset verified every program and parameter index and preserved the original shader object ID, material properties, render states and keywords. Comparing the original and rewritten file showed exactly one changed shader object among 108,199 objects. AssetRipper exported that same shader as Unity YAML with file ID 4800000. Unity Editor import and original material rendering of this serialized replacement remain to be tested. The original archive and the two original materials were untouched.
+
+```sh
+/tmp/hollow-review-venv/bin/python -B Tools/MonoAudit/Diagnostics/stage_original_metal_asset.py \
+  '/tmp/unity-2022.3.62f2/Editor/Data/PlaybackEngines/iOSSupport/Trampoline/Data/unity default resources' \
+  "$stage/extracted/Schedule I/Schedule I_Data/sharedassets0.assets" \
+  "$stage/private-graph-particle-with-player-metadata" "$stage/next-private-particle-metal-asset" \
+  --shader 'Shader Graphs/Particle Shader'
+```
+
 ```sh
 stage=/tmp/schedule-mono-private
 tools="$stage/shader-compiler-tools"
