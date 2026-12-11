@@ -1,0 +1,44 @@
+name: Mono audit original menu Metal pass
+
+on:
+  push:
+    branches: [codex/schedule-i-mono-audit]
+    paths:
+      - '.github/workflows/mono-audit-metal-pass.yml'
+      - 'Tools/MonoAudit/Diagnostics/run_graph_metal_pass.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile-original-pass:
+    if: github.event.repository.private && github.ref == 'refs/heads/codex/schedule-i-mono-audit'
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Download and verify the private Mono archive
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          stage=$(mktemp -d "$RUNNER_TEMP/private-metal-pass.XXXXXXXX")
+          printf 'PRIVATE_METAL_DIR=%s\n' "$stage" >> "$GITHUB_ENV"
+          python3 -B Tools/MonoAudit/download_drive.py 1YqtJTMzScDC-lDoIZw-ZBUapVjQaTHOR "$stage/mono.zip"
+          printf '%s  %s\n' 'fc95b4916156f89fc873637d361acac1650253921273f6a8a8211715a6e4d768' "$stage/mono.zip" | shasum -a 256 -c -
+      - name: Generate and compile the original pass with the iPhoneOS SDK
+        run: |
+          set -euo pipefail
+          bash Tools/MonoAudit/Diagnostics/run_graph_metal_pass.sh
+      - name: Remove ephemeral private staging
+        if: always()
+        run: |
+          case "${PRIVATE_METAL_DIR:-}" in
+            "$RUNNER_TEMP"/private-metal-pass.*) rm -rf -- "$PRIVATE_METAL_DIR" ;;
+          esac
