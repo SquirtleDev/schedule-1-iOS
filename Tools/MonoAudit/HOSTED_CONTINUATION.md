@@ -63,3 +63,35 @@ A push to the trusted branch that changes `.github/workflows/mono-audit-hosted-m
 Google OAuth names already configured in repository Actions secrets are GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN. Existing Unity Actions authentication is working after the official Unity CLI installs the exact Editor and iOS module. There is no separately required GitHub environment. The job's branch guard and repository visibility guard must remain in place. Leave Unity activation on the runner where it is used. Do not copy a machine-bound license or print credentials.
 
 Local activated-Mac commands are in [PRIVATE_MAC.md](PRIVATE_MAC.md). Prior exact Unity, asset, Mono AOT and platform checks are in [VERIFIED_MONO.md](VERIFIED_MONO.md), [UNITY_EXPORT.md](UNITY_EXPORT.md) and [NATIVE_PATHS.md](NATIVE_PATHS.md). Continue with the linker diagnostics and focused fixes rather than repeating those checks.
+
+## Follow-up maintained on this branch
+
+- [48679240894](https://github.com/dracomain64n63-maker/schedule-1-iOS/actions/runs/48679240894), job `149625371353`, commit `685d301`, reproduced the menu import and the exact 52 errors / 17,383 warnings. The first, quote-only requester parser returned no pairs. It was expanded to accept unquoted names and produce a bounded allowlisted context, with a passing synthetic test.
+- [48681793187](https://github.com/dracomain64n63-maker/schedule-1-iOS/actions/runs/48681793187), job `149634290554`, commit `1173ac7`, tests Unity's supported iOS .NET Standard profile and compiles candidate shader passes using Unity's iPhoneOS Metal shader compiler. It uses the same verified archive, licensed private menu reconstruction and no-artifact workflow. The GameCI/Xcode command is unchanged outside the targeted API profile and shader test.
+- The recovered binary metadata shows two direct references to System.Windows.Forms 2.0.0.0, from Assembly-CSharp and Ookii.Dialogs. The 68 recovered runtime plugin DLLs have no direct UnityEditor reference. The original menu has ten serialized instances each of the save-import and save-export controls, which call synchronous Windows file selection. Preserve those operations through an authorized asynchronous iOS document picker and menu continuations. Neither pruning those controls nor adding a dummy WinForms assembly is a valid gameplay port. The Steam API call sites include RestartAppIfNecessary, Init and auth-ticket APIs. Startup still requires an authorized real ownership integration.
+
+### Menu shaders
+
+The six confirmed stock candidates now cover 94 of the 105 affected original menu materials. Four URP shaders come from Unity Graphics revision `03ca85dffdde4b7bc1d6870074e6f5ff9f0352a3`. Two TextMesh Pro shaders come from the exact Editor's bundled TMP 3.0.7 Essential Resources. All six pass exact declared shader-name and property-name/type comparisons. The private overlay preserves the original shader GUID and Unity Shader file ID 4800000, keeps the original menu materials byte-for-byte, and archives the replaced Windows shader assets in private runner staging. It stages official HLSL includes without importing duplicate managed Unity packages. Local tests validated the exact replacements and include graph, including the Metal platform header. This is not evidence of pass, variant, or visual equivalence.
+
+For the other six Shader Graph assets, found 599 DXBC containers with SHDR or SHEX program chunks and no DXIL chunks. Twelve representative original vertex/fragment stages (one of each per graph) translated and linked back to their exact Unity pass, keyword and per-variant parameter-blob metadata. vkd3d and SPIRV-Cross emitted 12 SPIR-V stages, 12 HLSL stages and 12 iOS MSL stages. DXC compiled the HLSL into 12 DXIL containers. This does not create six importable ShaderLab assets. The sample DXBC containers lack RDEF reflection chunks. The register-preserving vkd3d path keeps D3D register classes separate, but the sampled Unity common parameter tables alone covered complete constant-buffer slots for only 2 of 12 stages and complete texture slots for only 1 of 6 textured stages. The original per-variant parameter blobs have been located and still need decoding and platform validation. Prioritize authorized graph/ShaderLab sources or continue from those exact bindings, render states and variants. The next code should not guess uniform names, bake surrogate textures or substitute unrelated shaders.
+
+### Reproduce the private shader samples
+
+On the original private Cloud workspace, use a new private output directory. These commands require the existing UnityPy environment and the private inventories already generated. Keep all derived source, bytecode and binding data outside Git.
+
+```sh
+stage=/tmp/schedule-mono-private
+tools="$stage/shader-compiler-tools/root/usr"
+LD_LIBRARY_PATH="$tools/lib/x86_64-linux-gnu" /tmp/hollow-review-venv/bin/python -B \
+  Tools/MonoAudit/Diagnostics/translate_graph_samples.py \
+  "$stage/extracted/Schedule I/Schedule I_Data" "$stage/shader-identities.json" \
+  "$stage/menu-shader-identity-audit.json" "$stage/next-private-graph-samples" \
+  --compiler "$tools/bin/vkd3d-compiler" --cross "$tools/bin/spirv-cross"
+
+cc -Wall -Wextra -Werror -I"$tools/include/vkd3d" \
+  Tools/MonoAudit/Diagnostics/map_dxbc_registers.c -L"$tools/lib/x86_64-linux-gnu" \
+  -lvkd3d-shader -o "$stage/shader-compiler-tools/map-dxbc-registers"
+```
+
+The local translators were Debian vkd3d 1.2-15+b2, SPIRV-Cross 2021.01.15+1.4.304.1-2, and Microsoft DXC v1.8.2505.1. To reproduce DXIL, feed the compiler's register-preserving SPIR-V output through SPIRV-Cross with `--hlsl --shader-model 50`, then run DXC `-E main -T vs_6_0` for vertex stages and `-E main -T ps_6_0` for fragment stages. DXIL validity only establishes a compile path, not Unity material or device parity.
