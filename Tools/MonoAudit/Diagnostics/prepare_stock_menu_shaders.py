@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import os
+import posixpath
 
 SHADERS = {
     "Universal Render Pipeline/Lit": "Lit.shader",
@@ -12,6 +13,15 @@ SHADERS = {
     "Universal Render Pipeline/Particles/Simple Lit": "Particles/ParticlesSimpleLit.shader",
 }
 SHADER_ID = 4800000
+URP_SHADERS = Path("Packages/com.unity.render-pipelines.universal/Shaders")
+INCLUDE = re.compile(r'^(\s*#\s*include(?:_with_pragmas)?\s+")([^"\n]+)(")', re.MULTILINE)
+CONSOLE_GUARD = {
+    "Packages/com.unity.render-pipelines.gamecore/ShaderLibrary/API/GameCore.hlsl": "GAMECORE",
+    "Packages/com.unity.render-pipelines.xboxone/ShaderLibrary/API/XBoxOne.hlsl": "XBOXONE",
+    "Packages/com.unity.render-pipelines.ps4/ShaderLibrary/API/PSSL.hlsl": "PS4",
+    "Packages/com.unity.render-pipelines.ps5/ShaderLibrary/API/PSSL.hlsl": "PS5",
+    "Packages/com.unity.render-pipelines.ps5/ShaderLibrary/API/FoveatedRendering_PSSL.hlsl": "PS5",
+}
 TYPE = {
     "color": 0, "vector": 1, "float": 2, "range": 3, "2d": 4,
     "3d": 4, "cube": 4, "2darray": 4, "cubearray": 4, "int": 5, "integer": 5,
@@ -23,7 +33,37 @@ PROPERTIES = re.compile(
 )
 
 
-def prepare(project, package_shader_dir, destination):
+def relocate_includes(graphics_root, source_path, source, includes):
+    def rewrite(match):
+        name = match[2]
+        relative = posixpath.normpath(
+            name if name.startswith("Packages/") else posixpath.join(source_path.parent.as_posix(), name)
+        )
+        if not relative.startswith("Packages/"):
+            raise ValueError(f"Shader include path escapes Unity package sources: {name}")
+        if relative in CONSOLE_GUARD:
+            before = source[:match.start()].splitlines()
+            prior = next((line for line in reversed(before) if line.strip()), "")
+            api = CONSOLE_GUARD[relative]
+            if not re.fullmatch(rf"\s*#(?:if|elif)\s+defined\s*\(SHADER_API_{api}\)\s*", prior):
+                raise ValueError(f"Console-only include no longer has the expected guard: {name}")
+            return match[0]
+
+        target = Path("Assets/MonoAuditUrpIncludes") / relative
+        if target not in includes:
+            path = graphics_root / relative
+            if not path.is_file():
+                raise ValueError(f"Required Unity public shader include is absent: {relative}")
+            includes[target] = None
+            includes[target] = relocate_includes(
+                graphics_root, Path(relative), path.read_text(encoding="utf-8-sig"), includes
+            )
+        return match[1] + target.as_posix() + match[3]
+
+    return INCLUDE.sub(rewrite, source)
+
+
+def prepare(project, graphics_root, destination):
     project = project.resolve()
     destination = destination.resolve()
     if project == destination or project in destination.parents:
@@ -33,6 +73,7 @@ def prepare(project, package_shader_dir, destination):
     source_folder = project / "Assets/Shader"
     paths = []
     files = {}
+    includes = {}
     for name, relative in SHADERS.items():
         original = source_folder / (name.replace("/", "_") + ".asset")
         original_text = original.read_text()
@@ -42,7 +83,8 @@ def prepare(project, package_shader_dir, destination):
         guid = GUID.search(meta)
         if not guid:
             raise ValueError(f"Recovered shader GUID missing for {name}.")
-        stock = package_shader_dir / relative
+        source_path = URP_SHADERS / relative
+        stock = graphics_root / source_path
         source = stock.read_text(encoding="utf-8-sig")
         match = re.search(r'^Shader "([^"]+)"', source, re.MULTILINE)
         if not match or match[1] != name:
@@ -69,11 +111,11 @@ def prepare(project, package_shader_dir, destination):
             "shader": name, "properties": len(recovered), "guid": guid[1],
             "localFileId": SHADER_ID, "replace": str(previous), "with": str(replacement),
         })
-        files[replacement] = source
+        files[replacement] = relocate_includes(graphics_root, source_path, source, includes)
         files[replacement.with_suffix(".shader.meta")] = updated_meta
 
     destination.mkdir(mode=0o700)
-    for relative, contents in files.items():
+    for relative, contents in (files | includes).items():
         path = destination / relative
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         path.write_text(contents)
@@ -84,9 +126,9 @@ def prepare(project, package_shader_dir, destination):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("recovered_project", type=Path)
-    parser.add_argument("stock_urp_shaders", type=Path)
+    parser.add_argument("unity_graphics_root", type=Path)
     parser.add_argument("private_output", type=Path)
     args = parser.parse_args()
     os.umask(0o077)
-    rows = prepare(args.recovered_project, args.stock_urp_shaders, args.private_output)
+    rows = prepare(args.recovered_project, args.unity_graphics_root, args.private_output)
     print(json.dumps([{"shader": row["shader"], "properties": row["properties"]} for row in rows]))
