@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   private-menu:
-    if: github.event.repository.private && github.ref == 'refs/heads/codex/schedule-i-mono-audit'
+    if: github.repository == 'dracomain64n63-maker/schedule-1-iOS' && github.ref == 'refs/heads/codex/schedule-i-mono-audit'
     runs-on: macos-15
     timeout-minutes: 55
     steps:
@@ -31,7 +31,7 @@ jobs:
           stage=$(mktemp -d "$RUNNER_TEMP/private-menu.XXXXXXXX")
           printf 'PRIVATE_JOB_DIR=%s\n' "$stage" >> "$GITHUB_ENV"
           printf 'PRIVATE_PYTHON=%s\n' "$(command -v python3)" >> "$GITHUB_ENV"
-          python3 -B Tools/MonoAudit/download_drive.py 1YqtJTMzScDC-lDoIZw-ZBUapVjQaTHOR "$stage/mono.zip"
+          python3 -B Tools/MonoAudit/download_drive.py 1YqtJTMzScDC-lDoIZw-ZBUapVjQaTHOR "$stage/mono.zip" >"$stage/download.log" 2>&1 || { echo "Private archive download failed."; exit 1; }
           printf '%s  %s\n' 'fc95b4916156f89fc873637d361acac1650253921273f6a8a8211715a6e4d768' "$stage/mono.zip" | shasum -a 256 -c -
           touch "$stage/archive-verified"
       - name: Install the official Editor, iOS module and verified AssetRipper
