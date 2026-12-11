@@ -9,6 +9,37 @@ import struct
 from translate_graph_samples import original_menu_graphs, private_output, run, stages, unity_bindings
 
 
+def metal_layout(source):
+    """Calculate and assert the alignment of the emitted float-only Metal buffers."""
+    layouts = []
+    assertions = []
+    structs = re.findall(r"\bstruct (\w+_Type)\s*\{([^{}]+)\};", source)
+    for name, body in structs:
+        members = []
+        alignment, offset = 1, 0
+        for declaration in body.strip().splitlines():
+            field = re.fullmatch(r"\s*(float(?:[1-4](?:x[1-4])?)?)\s+(\w+);\s*", declaration)
+            if field is None:
+                raise ValueError("Unrecognized constant-buffer layout in emitted Metal source.")
+            metal_type, member = field.groups()
+            dimensions = (metal_type.removeprefix("float") or "1").split("x")
+            columns, rows = map(int, dimensions) if len(dimensions) == 2 else (1, int(dimensions[0]))
+            vector_alignment = {1: 4, 2: 8, 3: 16, 4: 16}[rows]
+            alignment = max(alignment, vector_alignment)
+            offset = (offset + vector_alignment - 1) & -vector_alignment
+            members.append({"name": member, "type": metal_type, "offset": offset})
+            assertions.append(
+                f'static_assert(__builtin_offsetof({name}, {member}) == {offset}, "buffer member offset");'
+            )
+            offset += columns * vector_alignment
+        size = (offset + alignment - 1) & -alignment
+        layouts.append({"buffer": name.removesuffix("_Type"), "size": size, "members": members})
+        assertions.append(f'static_assert(sizeof({name}) == {size}, "buffer size");')
+    if not layouts:
+        raise ValueError("No named Metal constant buffers found.")
+    return layouts, "\n".join(assertions) + "\n"
+
+
 def words(*values):
     return struct.pack(f"<{len(values)}I", *values)
 
@@ -109,6 +140,7 @@ def metal_pair(args):
     directory = private_output(args.private_output)
     selected_passes = set()
     sources = {}
+    layouts = {}
     for stage, original in stages(shader).items():
         candidates = [item for item in unity_bindings(shader, original, stage)
                       if "variantParameters" in item and not item["keywords"]]
@@ -127,7 +159,12 @@ def metal_pair(args):
         metal = filename.with_suffix(".metal")
         if not run([args.hlslcc, filename, metal], filename.with_suffix(".log")):
             raise ValueError("HLSLcc did not emit Metal source for the reflected original stage.")
-        sources[candidate["stage"]] = metal.read_text()
+        source = metal.read_text()
+        layout, assertions = metal_layout(source)
+        # Keep the derived layout for reconstructing parameter records later.
+        metal.write_text(source + "\n" + assertions)
+        sources[candidate["stage"]] = source
+        layouts[candidate["stage"]] = layout
     if len(selected_passes) != 1 or set(sources) != {"Vertex", "Fragment"}:
         raise ValueError("Expected a vertex and fragment stage from the same original pass.")
     # Varying keys include the semantic, so compare each semantic and its type.
@@ -136,7 +173,9 @@ def metal_pair(args):
     fragment = set(pattern.findall(sources["Fragment"]))
     if not fragment or not fragment <= vertex:
         raise ValueError("The Metal stages disagree on the varying interface.")
-    return {"originalPasses": 1, "hlslccMetalStages": 2, "linkedVaryings": len(fragment)}
+    (directory / "buffer-layouts.json").write_text(json.dumps(layouts, indent=2) + "\n")
+    return {"originalPasses": 1, "hlslccMetalStages": 2, "linkedVaryings": len(fragment),
+            "buffersWithLayoutAssertions": sum(map(len, layouts.values()))}
 
 
 if __name__ == "__main__":

@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/mono-audit-metal-pass.yml'
       - 'Tools/MonoAudit/Diagnostics/run_graph_metal_pass.sh'
+      - 'Tools/MonoAudit/Diagnostics/probe_graph_metal_reflection.py'
+      - 'Tools/MonoAudit/Diagnostics/hlslcc_metal_probe.cpp'
   workflow_dispatch:
 
 permissions:
