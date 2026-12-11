@@ -193,11 +193,21 @@ def main():
             contents = args.unity.resolve().parents[1]
             baseline = contents / "PlaybackEngines/iOSSupport/Trampoline/Data/unity default resources"
             staging = work / "particle-metal"
-            subprocess.run(
-                ["/bin/bash", HERE.parent / "Diagnostics/run_graph_metal_pass.sh",
-                 "--serialize", data, baseline, staging], env=editor_env(), check=True, timeout=400
-            )
-            particle = staging / "replacement/sharedassets0.assets"
+            if not baseline.is_file():
+                print("PRIVATE_PARTICLE_FALLBACK baseline-missing", flush=True)
+            else:
+                try:
+                    result = subprocess.run(
+                        ["/bin/bash", HERE.parent / "Diagnostics/run_graph_metal_pass.sh",
+                         "--serialize", data, baseline, staging], env=editor_env(), timeout=400
+                    )
+                    candidate = staging / "replacement/sharedassets0.assets"
+                    if result.returncode == 0 and candidate.is_file():
+                        particle = candidate
+                    else:
+                        print("PRIVATE_PARTICLE_FALLBACK staging-failed", flush=True)
+                except subprocess.TimeoutExpired:
+                    print("PRIVATE_PARTICLE_FALLBACK staging-timeout", flush=True)
         project = recover_menu(args.assetripper.resolve(), data, work, particle)
         if args.stage_ios_save_picker:
             stage_save_picker(project, work, args.unity.resolve().parents[1], data / "Managed")
@@ -215,7 +225,7 @@ def main():
     extra = ("-privateMenuExport", xcode) if args.link_ios else ()
     if stock_input:
         extra += ("-privateStockMetalCheck", stock_input)
-    if args.stage_particle_metal:
+    if args.stage_particle_metal and particle is not None:
         extra += ("-privateParticleMetalCheck", write_particle_manifest(project, work))
     code = unity(args.unity.resolve(), project, "ImportOriginalMenu.Run", log, *extra)
     summary = import_status(log)

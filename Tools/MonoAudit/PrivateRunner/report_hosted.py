@@ -32,6 +32,14 @@ result = {
     "particleShaderStaged": "PRIVATE_PARTICLE_SHADER_STAGED" in launch,
     "buildDiagnostics": summarize_build_diagnostics(work / "build-errors.jsonl"),
 }
+fallback = re.search(r"PRIVATE_PARTICLE_FALLBACK (baseline-missing|staging-failed|staging-timeout)", launch)
+if fallback:
+    result["particleFallback"] = fallback[1]
+    for message in ("HLSLcc compiler build failed.", "Unity asset inspector installation failed.",
+                    "Private shader input staging failed.", "Original shader program reflection failed."):
+        if message in launch:
+            result["particleStageFailure"] = message
+            break
 if not result["savePickerPatched"]:
     result["savePickerCompilerCodes"] = sorted(set(re.findall(r"\berror (CS\d+)\b", launch)))
 if result["savePickerPatched"] and not result["savePickerNativeARM64Compiled"]:
