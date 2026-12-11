@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.Rendering;
@@ -17,27 +18,56 @@ public static class StockMenuMetalProbe
         { "TextMeshPro/Distance Field Overlay", null }
     };
 
-    public static bool Verify(string scene)
+    [Serializable]
+    private sealed class Manifest
     {
-        var materials = AssetDatabase.GetDependencies(scene, false)
-            .Where(path => path.EndsWith(".mat", StringComparison.OrdinalIgnoreCase))
-            .Select(path => AssetDatabase.LoadAssetAtPath<Material>(path))
-            .Where(material => material != null && material.shader != null &&
-                PassNames.ContainsKey(material.shader.name) &&
-                AssetDatabase.GetAssetPath(material.shader).EndsWith(".shader", StringComparison.Ordinal));
+        public Source[] shaders = null;
+    }
+
+    [Serializable]
+    private sealed class Source
+    {
+        public string shaderAsset = null;
+        public string shaderName = null;
+        public MaterialInput[] materials = null;
+    }
+
+    [Serializable]
+    private sealed class MaterialInput
+    {
+        public string path = null;
+        public string[] keywords = null;
+    }
+
+    public static bool Verify(string manifestPath)
+    {
+        var manifest = JsonUtility.FromJson<Manifest>(File.ReadAllText(manifestPath));
         int shaderCount = 0;
         int materialCount = 0;
         int stages = 0;
         int failures = 0;
-        foreach (var group in materials.GroupBy(material => material.shader))
+        int bindings = 0;
+        foreach (var source in manifest.shaders)
         {
+            if (!PassNames.ContainsKey(source.shaderName) || source.materials.Length == 0)
+                throw new InvalidDataException("Unexpected entry in the stock shader test manifest.");
+            materialCount += source.materials.Length;
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>(source.shaderAsset);
+            if (shader == null || shader.name != source.shaderName)
+            {
+                failures++;
+                continue;
+            }
             shaderCount++;
-            materialCount += group.Count();
-            var variants = group.Select(material => material.shaderKeywords.OrderBy(keyword => keyword).ToArray())
+            bindings += source.materials.Count(input =>
+            {
+                var material = AssetDatabase.LoadAssetAtPath<Material>(input.path);
+                return material != null && material.shader == shader;
+            });
+            var variants = source.materials.Select(input => input.keywords.OrderBy(keyword => keyword).ToArray())
                 .GroupBy(keywords => string.Join(" ", keywords), StringComparer.Ordinal)
                 .Select(matches => matches.First());
-
-            var pass = FindPass(group.Key);
+            var pass = FindPass(shader);
             if (pass == null)
             {
                 failures++;
@@ -54,8 +84,9 @@ public static class StockMenuMetalProbe
                 }
             }
         }
-        Debug.Log($"PRIVATE_MENU_STOCK_METAL shaders={shaderCount} materials={materialCount} stages={stages} failures={failures}");
-        return shaderCount == PassNames.Count && materialCount == 94 && stages > 0 && failures == 0;
+        Debug.Log($"PRIVATE_MENU_STOCK_METAL shaders={shaderCount} materials={materialCount} bound={bindings} stages={stages} failures={failures}");
+        return shaderCount == PassNames.Count && materialCount == 94 && bindings == materialCount &&
+            stages > 0 && failures == 0;
     }
 
     private static ShaderData.Pass FindPass(Shader shader)

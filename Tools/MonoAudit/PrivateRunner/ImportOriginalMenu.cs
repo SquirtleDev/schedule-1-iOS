@@ -25,8 +25,9 @@ public static class ImportOriginalMenu
             throw new BuildFailedException("Original menu scene contains missing scripts or no roots.");
 
         var args = Environment.GetCommandLineArgs();
-        if (args.Contains("-privateStockMetalCheck") && !StockMenuMetalProbe.Verify(menu))
-            Debug.LogWarning("PRIVATE_MENU_STOCK_METAL_INCOMPLETE");
+        int shaderCheck = Array.IndexOf(args, "-privateStockMetalCheck");
+        if (shaderCheck >= 0 && (shaderCheck + 1 == args.Length || !StockMenuMetalProbe.Verify(args[shaderCheck + 1])))
+            throw new BuildFailedException("The stock shader Metal probe did not pass.");
         int exportIndex = Array.IndexOf(args, "-privateMenuExport");
         if (exportIndex < 0)
             return;

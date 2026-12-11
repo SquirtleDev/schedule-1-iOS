@@ -26,6 +26,16 @@ MENU_INPUTS = (
     "level0", "globalgamemanagers", "globalgamemanagers.assets",
     "sharedassets0.assets", "sharedassets0.assets.resS", "sharedassets0.resource",
 )
+MENU_ROOT = "Schedule I/Schedule I_Data/"
+
+
+def menu_zip_member(name):
+    if not name.startswith(MENU_ROOT):
+        return False
+    relative = name.removeprefix(MENU_ROOT)
+    return relative in MENU_INPUTS or (
+        relative.startswith("Managed/") and relative.count("/") == 1 and relative.endswith(".dll")
+    )
 
 
 def editor_env():
@@ -144,8 +154,8 @@ def main():
         parser.error("The Unity path must be executable.")
     if not args.project and (not args.assetripper or not os.access(args.assetripper, os.X_OK)):
         parser.error("Provide an executable AssetRipper path to reconstruct the menu.")
-    if not args.project and shutil.disk_usage(work.parent).free < 15 * 1024 ** 3:
-        parser.error("Keep at least 15 GiB free for archive download, extraction and reconstruction.")
+    if not args.project and shutil.disk_usage(work.parent).free < 10 * 1024 ** 3:
+        parser.error("Keep at least 10 GiB free for archive download, menu extraction and reconstruction.")
     work.mkdir(mode=0o700)
 
     probe = work / "license-probe"
@@ -171,7 +181,7 @@ def main():
             actual_sha = download(FILE_ID, archive)["sha256"]
         if actual_sha != ARCHIVE_SHA:
             raise RuntimeError("Input does not match the verified Mono archive.")
-        stage(archive, work / "game")
+        stage(archive, work / "game", include=menu_zip_member)
         data = work / "game" / "Schedule I" / "Schedule I_Data"
         project = recover_menu(args.assetripper.resolve(), data, work)
     editor_scripts = project / "Assets/Editor/MonoAudit"
@@ -182,13 +192,12 @@ def main():
         if destination.exists() and destination.read_bytes() != source_script.read_bytes():
             raise RuntimeError("An existing private menu probe script differs from this revision.")
         shutil.copyfile(source_script, destination)
-    if args.check_stock_metal:
-        stage_stock_shaders(project, work, args.unity.resolve().parents[1])
+    stock_input = stage_stock_shaders(project, work, args.unity.resolve().parents[1]) if args.check_stock_metal else None
     log = work / "unity-menu.log"
     xcode = work / "Xcode"
     extra = ("-privateMenuExport", xcode) if args.link_ios else ()
-    if args.check_stock_metal:
-        extra += ("-privateStockMetalCheck",)
+    if stock_input:
+        extra += ("-privateStockMetalCheck", stock_input)
     code = unity(args.unity.resolve(), project, "ImportOriginalMenu.Run", log, *extra)
     summary = import_status(log)
     print(json.dumps(summary, sort_keys=True))

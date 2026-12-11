@@ -24,7 +24,7 @@ result = {
     "editorImportAttempted": log.is_file(),
     "unity": import_status(log),
     "privateRunnerPreflightFailed": "Unity license or iOS module preflight failed." in launch,
-    "spacePreflightFailed": "Keep at least 15 GiB free" in launch,
+    "spacePreflightFailed": bool(re.search(r"Keep at least \d+ GiB free", launch)),
     "verifiedUnsignedIPhoneOSBinary": "Verified unsigned ARM64 iPhoneOS executable in private staging." in launch,
 }
 if raw_menu_log:
@@ -67,8 +67,8 @@ if raw_menu_log:
     result["assemblyResolutionEdges"] = summarize_resolution(raw_menu_log)
     result["assemblyResolutionContext"] = summarize_resolution_context(raw_menu_log)
     result["usedIPhoneNetStandardProfile"] = "PRIVATE_MENU_IOS_NET_STANDARD" in raw_menu_log
-    metal = re.findall(r"PRIVATE_MENU_STOCK_METAL shaders=(\d+) materials=(\d+) stages=(\d+) failures=(\d+)",
+    metal = re.findall(r"PRIVATE_MENU_STOCK_METAL shaders=(\d+) materials=(\d+) bound=(\d+) stages=(\d+) failures=(\d+)",
                        raw_menu_log)
     if metal:
-        result["stockMetalProbe"] = dict(zip(("shaders", "materials", "stages", "failures"), map(int, metal[-1])))
+        result["stockMetalProbe"] = dict(zip(("shaders", "materials", "bound", "stages", "failures"), map(int, metal[-1])))
 print(json.dumps(result, sort_keys=True))

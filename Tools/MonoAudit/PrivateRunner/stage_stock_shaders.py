@@ -1,7 +1,9 @@
 """Stage Unity's public stock shader sources against the recovered menu."""
 import io
+import json
 from pathlib import Path
 import posixpath
+import re
 import shutil
 import sys
 import tarfile
@@ -10,7 +12,7 @@ from urllib.parse import quote
 from urllib.request import urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "Diagnostics"))
-from prepare_stock_menu_shaders import CONSOLE_GUARD, INCLUDE, SHADERS, URP_SHADERS, prepare
+from prepare_stock_menu_shaders import CONSOLE_GUARD, GUID, INCLUDE, SHADERS, URP_SHADERS, prepare
 
 GRAPHICS = "https://raw.githubusercontent.com/Unity-Technologies/Graphics/03ca85dffdde4b7bc1d6870074e6f5ff9f0352a3/"
 TMP_PACKAGE = "com.unity.textmeshpro-3.0.7.tgz"
@@ -77,6 +79,7 @@ def stage_stock_shaders(project, work, unity_contents):
     fetch_graphics(graphics)
     export_tmp(unity_contents / "Resources/PackageManager/Editor" / TMP_PACKAGE, tmp)
     mappings = prepare(project, graphics, overlay, tmp)
+    probe_input = write_material_manifest(project, work, mappings)
 
     for mapping in mappings:
         for suffix in ("", ".meta"):
@@ -85,3 +88,31 @@ def stage_stock_shaders(project, work, unity_contents):
             saved.parent.mkdir(parents=True, exist_ok=True)
             (project / relative).rename(saved)
     shutil.copytree(overlay / "Assets", project / "Assets", dirs_exist_ok=True)
+    return probe_input
+
+
+def write_material_manifest(project, work, mappings):
+    menu = (project / "Assets/Scenes/Menu.unity").read_text()
+    dependencies = set(re.findall(r"\bguid: ([0-9a-f]{32})", menu))
+    by_shader = {entry["guid"]: {"shaderAsset": entry["with"], "shaderName": entry["shader"], "materials": []}
+                 for entry in mappings}
+    for meta in (project / "Assets").rglob("*.mat.meta"):
+        match = GUID.search(meta.read_text())
+        if not match or match[1] not in dependencies:
+            continue
+        material = meta.with_suffix("")
+        contents = material.read_text()
+        binding = re.search(r"m_Shader:\s*\{fileID: (\d+), guid: ([0-9a-f]{32})", contents)
+        if not binding or binding[1] != "4800000" or binding[2] not in by_shader:
+            continue
+        keywords = re.search(r"^  m_ValidKeywords:\s*\n((?:  - .*\n)+)", contents, re.MULTILINE)
+        by_shader[binding[2]]["materials"].append({
+            "path": material.relative_to(project).as_posix(),
+            "keywords": re.findall(r"^  - (\S+)", keywords[1], re.MULTILINE) if keywords else [],
+        })
+    count = sum(len(item["materials"]) for item in by_shader.values())
+    if count != 94:
+        raise ValueError("Recovered shader manifest did not contain the 94 expected stock materials.")
+    manifest = work / "stock-menu-metal-input.json"
+    manifest.write_text(json.dumps({"shaders": list(by_shader.values())}))
+    return manifest

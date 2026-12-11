@@ -9,7 +9,7 @@ import tempfile
 import zipfile
 
 
-def stage(source, output):
+def stage(source, output, include=None):
     source, output = source.resolve(), output.absolute()
     if output.exists() or output.is_symlink():
         raise ValueError("The destination must be new.")
@@ -33,14 +33,17 @@ def stage(source, output):
                     if parent is not None and not parent.is_dir():
                         raise ValueError(f"Conflicting ZIP path: {parent.filename!r}")
 
-            total_bytes = sum(info.file_size for info in entries.values())
+            selected = [info for info in entries.values() if include is None or include(info.filename)]
+            if not selected:
+                raise ValueError("No archive members match the requested stage.")
+            total_bytes = sum(info.file_size for info in selected)
             if shutil.disk_usage(output.parent).free < total_bytes:
                 raise OSError("Insufficient disk space for the uncompressed ZIP.")
             manifest = []
             with tempfile.TemporaryDirectory(dir=output.parent, prefix=".mono-stage-") as temp:
                 staging = Path(temp) / "files"
                 staging.mkdir(mode=0o700)
-                for info in entries.values():
+                for info in selected:
                     target = staging / info.filename
                     if info.is_dir():
                         target.mkdir(parents=True, exist_ok=True)
