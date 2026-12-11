@@ -18,6 +18,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from download_drive import OAUTH_FIELDS, download
 from stage_zip import stage
+from stage_stock_shaders import stage_stock_shaders
 
 FILE_ID = "1YqtJTMzScDC-lDoIZw-ZBUapVjQaTHOR"
 ARCHIVE_SHA = "fc95b4916156f89fc873637d361acac1650253921273f6a8a8211715a6e4d768"
@@ -126,8 +127,12 @@ def main():
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--archive", type=Path, help="Use an existing verified original ZIP.")
     source.add_argument("--project", type=Path, help="Reuse a previously reconstructed private project.")
+    parser.add_argument("--check-stock-metal", action="store_true",
+                        help="Test matching stock shader candidates in a freshly recovered private menu.")
     parser.add_argument("--link-ios", action="store_true", help="Attempt an unsigned Xcode build after import.")
     args = parser.parse_args()
+    if args.check_stock_metal and args.project:
+        parser.error("The stock shader experiment requires a fresh private recovery.")
     if sys.platform != "darwin":
         parser.error("Run on the authorized macOS host.")
     os.umask(0o077)
@@ -169,15 +174,21 @@ def main():
         stage(archive, work / "game")
         data = work / "game" / "Schedule I" / "Schedule I_Data"
         project = recover_menu(args.assetripper.resolve(), data, work)
-    client_script = project / "Assets/Editor/MonoAudit/ImportOriginalMenu.cs"
-    client_script.parent.mkdir(parents=True, exist_ok=True)
-    source_script = HERE / client_script.name
-    if client_script.exists() and client_script.read_bytes() != source_script.read_bytes():
-        raise RuntimeError("The existing menu import script differs from this revision.")
-    shutil.copyfile(source_script, client_script)
+    editor_scripts = project / "Assets/Editor/MonoAudit"
+    editor_scripts.mkdir(parents=True, exist_ok=True)
+    for name in ("ImportOriginalMenu.cs", "StockMenuMetalProbe.cs"):
+        source_script = HERE / name
+        destination = editor_scripts / name
+        if destination.exists() and destination.read_bytes() != source_script.read_bytes():
+            raise RuntimeError("An existing private menu probe script differs from this revision.")
+        shutil.copyfile(source_script, destination)
+    if args.check_stock_metal:
+        stage_stock_shaders(project, work, args.unity.resolve().parents[1])
     log = work / "unity-menu.log"
     xcode = work / "Xcode"
     extra = ("-privateMenuExport", xcode) if args.link_ios else ()
+    if args.check_stock_metal:
+        extra += ("-privateStockMetalCheck",)
     code = unity(args.unity.resolve(), project, "ImportOriginalMenu.Run", log, *extra)
     summary = import_status(log)
     print(json.dumps(summary, sort_keys=True))

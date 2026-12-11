@@ -7,4 +7,4 @@ exec >"$PRIVATE_JOB_DIR/private-pipeline.log" 2>&1
 exec "$PRIVATE_PYTHON" -B Tools/MonoAudit/PrivateRunner/run_private.py \
   --unity /Applications/Unity/Hub/Editor/2022.3.62f2/Unity.app/Contents/MacOS/Unity \
   --assetripper "$PRIVATE_ASSETRIPPER" --archive "$PRIVATE_JOB_DIR/mono.zip" \
-  --work "$PRIVATE_JOB_DIR/work" --link-ios
+  --work "$PRIVATE_JOB_DIR/work" --check-stock-metal --link-ios

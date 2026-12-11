@@ -1,0 +1,87 @@
+"""Stage Unity's public stock shader sources against the recovered menu."""
+import io
+from pathlib import Path
+import posixpath
+import shutil
+import sys
+import tarfile
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import quote
+from urllib.request import urlopen
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "Diagnostics"))
+from prepare_stock_menu_shaders import CONSOLE_GUARD, INCLUDE, SHADERS, URP_SHADERS, prepare
+
+GRAPHICS = "https://raw.githubusercontent.com/Unity-Technologies/Graphics/03ca85dffdde4b7bc1d6870074e6f5ff9f0352a3/"
+TMP_PACKAGE = "com.unity.textmeshpro-3.0.7.tgz"
+TMP_RESOURCE = "package/Package Resources/TMP Essential Resources.unitypackage"
+
+
+def fetch_graphics(destination):
+    source_paths = [(URP_SHADERS / relative).as_posix() for relative in SHADERS.values()]
+    pending = set(source_paths) | {path + ".meta" for path in source_paths}
+    seen = set()
+
+    def fetch(path):
+        output = destination / path
+        with urlopen(GRAPHICS + quote(path, safe="/"), timeout=30) as source:
+            content = source.read(2 * 1024 * 1024 + 1)
+        if len(content) > 2 * 1024 * 1024:
+            raise ValueError("Unexpected size for a pinned Unity shader input.")
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_bytes(content)
+        found = set()
+        if not path.endswith(".meta"):
+            for include in INCLUDE.finditer(content.decode("utf-8-sig")):
+                name = include[2]
+                relative = posixpath.normpath(
+                    name if name.startswith("Packages/") else posixpath.join(posixpath.dirname(path), name)
+                )
+                if not relative.startswith("Packages/"):
+                    raise ValueError("A pinned Unity include escaped the public package roots.")
+                if relative not in CONSOLE_GUARD:
+                    found.add(relative)
+        return found
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        while pending:
+            seen.update(pending)
+            pending = set().union(*pool.map(fetch, sorted(pending))) - seen
+
+
+def export_tmp(package, destination):
+    destination.mkdir(mode=0o700)
+    with tarfile.open(package) as tar:
+        with tar.extractfile(TMP_RESOURCE) as resource:
+            archive = resource.read()
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
+        for member in tar.getmembers():
+            if not member.isfile() or not member.name.endswith("/pathname"):
+                continue
+            with tar.extractfile(member) as entry:
+                path = Path(entry.read().decode().strip())
+            if path.parent.as_posix() != "Assets/TextMesh Pro/Shaders" or path.suffix not in (
+                ".shader", ".cginc", ".hlsl"
+            ):
+                continue
+            asset = member.name.removesuffix("pathname") + "asset"
+            for suffix in ("", ".meta"):
+                with tar.extractfile(asset + suffix) as entry:
+                    (destination / (path.name + suffix)).write_bytes(entry.read())
+
+
+def stage_stock_shaders(project, work, unity_contents):
+    graphics = work / "stock-graphics"
+    tmp = work / "stock-tmp"
+    overlay = work / "stock-shader-overlay"
+    fetch_graphics(graphics)
+    export_tmp(unity_contents / "Resources/PackageManager/Editor" / TMP_PACKAGE, tmp)
+    mappings = prepare(project, graphics, overlay, tmp)
+
+    for mapping in mappings:
+        for suffix in ("", ".meta"):
+            relative = Path(mapping["replace"] + suffix)
+            saved = work / "original-shaders" / relative
+            saved.parent.mkdir(parents=True, exist_ok=True)
+            (project / relative).rename(saved)
+    shutil.copytree(overlay / "Assets", project / "Assets", dirs_exist_ok=True)

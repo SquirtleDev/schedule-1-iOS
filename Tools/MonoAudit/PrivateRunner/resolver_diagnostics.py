@@ -19,9 +19,9 @@ HEADER = re.compile(
     re.IGNORECASE,
 )
 REFERENCE = re.compile(
-    r"(?P<kind>unable to resolve reference|failed to resolve assembly|"
-    r"could not load file or assembly|cannot resolve dependency)"
-    r"\s*:?\s*['\"](?P<name>[^'\"]+)['\"]",
+    r"(?P<kind>unable to resolve (?:reference|assembly)|failed to resolve assembly|"
+    r"could not (?:load file or|resolve) assembly|cannot resolve dependency)"
+    r"\s*:?\s*(?:['\"](?P<quoted>[^'\"\r\n]+)['\"]|\[?(?P<bare>\w[\w.-]{0,119}))",
     re.IGNORECASE,
 )
 SOURCE = re.compile(
@@ -55,10 +55,30 @@ def summarize_resolution(log):
             source = explicit[1] if explicit else requester
             failures[(
                 approved_name(source, "unreported-or-unlisted"),
-                approved_name(finding["name"], "unlisted"),
+                approved_name(finding["quoted"] or finding["bare"], "unlisted"),
                 finding["kind"].lower(),
             )] += 1
     return [
         {"requester": source, "dependency": dependency, "diagnostic": kind, "occurrences": count}
         for (source, dependency, kind), count in sorted(failures.items())
     ]
+
+
+def summarize_resolution_context(log):
+    """Report only frequency and allowlisted names near resolver failures."""
+    marker = re.compile(
+        r"failed to resolve|unable to resolve|could not resolve|could not load file or assembly|"
+        r"could not find assembly|assemblyresolutionexception|unresolved assembly",
+        re.IGNORECASE,
+    )
+    lines = log.splitlines()
+    matches = [index for index, line in enumerate(lines) if marker.search(line)]
+    found = Counter()
+    exact = re.compile(
+        r"(?<![\w.-])(?:" + "|".join(map(re.escape, sorted(ASSEMBLIES, key=len, reverse=True)))
+        + r")(?:\.dll)?(?![\w.-])"
+    )
+    for index in matches:
+        context = " ".join(lines[max(0, index - 2):index + 3])
+        found.update({match.group().removesuffix(".dll") for match in exact.finditer(context)})
+    return {"matchCount": len(matches), "nearbyApprovedNames": dict(sorted(found.items()))}

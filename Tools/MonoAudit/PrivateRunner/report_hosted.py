@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 from run_private import import_status
-from resolver_diagnostics import summarize_resolution
+from resolver_diagnostics import summarize_resolution, summarize_resolution_context
 
 entry = os.getenv("PRIVATE_JOB_DIR")
 if not entry:
@@ -65,4 +65,10 @@ if raw_menu_log:
     result["knownNamesInBuildErrors"] = [name for name in known if any(name in line for line in error_lines)]
     result["errorLineCount"] = len(error_lines)
     result["assemblyResolutionEdges"] = summarize_resolution(raw_menu_log)
+    result["assemblyResolutionContext"] = summarize_resolution_context(raw_menu_log)
+    result["usedIPhoneNetStandardProfile"] = "PRIVATE_MENU_IOS_NET_STANDARD" in raw_menu_log
+    metal = re.findall(r"PRIVATE_MENU_STOCK_METAL shaders=(\d+) materials=(\d+) stages=(\d+) failures=(\d+)",
+                       raw_menu_log)
+    if metal:
+        result["stockMetalProbe"] = dict(zip(("shaders", "materials", "stages", "failures"), map(int, metal[-1])))
 print(json.dumps(result, sort_keys=True))
