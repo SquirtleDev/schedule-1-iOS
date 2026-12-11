@@ -74,7 +74,7 @@ Local activated-Mac commands are in [PRIVATE_MAC.md](PRIVATE_MAC.md). Prior exac
 
 The six confirmed stock candidates now cover 94 of the 105 affected original menu materials. Four URP shaders come from Unity Graphics revision `03ca85dffdde4b7bc1d6870074e6f5ff9f0352a3`. Two TextMesh Pro shaders come from the exact Editor's bundled TMP 3.0.7 Essential Resources. All six pass exact declared shader-name and property-name/type comparisons. The private overlay preserves the original shader GUID and Unity Shader file ID 4800000, keeps original menu material values and keywords byte-for-byte, and archives the replaced Windows shader assets in private runner staging. It stages official HLSL includes without importing duplicate managed Unity packages. Local tests validated the exact replacements and include graph, including the Metal platform header. This is not evidence of pass, variant, or visual equivalence.
 
-For the other six Shader Graph assets, found 599 DXBC containers with SHDR or SHEX program chunks and no DXIL chunks. Twelve representative original vertex/fragment stages (one of each per graph) translated and linked back to their exact Unity pass, keyword and per-variant parameter-blob metadata. vkd3d and SPIRV-Cross emitted 12 SPIR-V stages, 12 HLSL stages and 12 iOS MSL stages. DXC compiled the HLSL into 12 DXIL containers. This does not create six importable ShaderLab assets. The sample DXBC containers lack RDEF reflection chunks. The register-preserving vkd3d path keeps D3D register classes separate, but the sampled Unity common parameter tables alone covered complete constant-buffer slots for only 2 of 12 stages and complete texture slots for only 1 of 6 textured stages. The original per-variant parameter blobs have been located and still need decoding and platform validation. Prioritize authorized graph/ShaderLab sources or continue from those exact bindings, render states and variants. The next code should not guess uniform names, bake surrogate textures or substitute unrelated shaders.
+For the other six Shader Graph assets, found 599 DXBC containers with SHDR or SHEX program chunks and no DXIL chunks. Twelve representative original vertex/fragment stages (one of each per graph) translated and linked back to their exact Unity pass, keyword and per-variant parameter-blob metadata. vkd3d and SPIRV-Cross emitted 12 SPIR-V stages, 12 HLSL stages and 12 iOS MSL stages. DXC compiled the HLSL into 12 DXIL containers. This does not create six importable ShaderLab assets. The sample DXBC containers lack RDEF reflection chunks. The register-preserving vkd3d path keeps D3D register classes separate, but the sampled Unity common parameter tables alone covered complete constant-buffer slots for only 2 of 12 stages and complete texture slots for only 1 of 6 textured stages. The custom Shader Graph validation below adds per-variant decoding and independent register coverage checks. Platform validation remains open. Prioritize authorized graph/ShaderLab sources or continue from those exact bindings, render states and variants. The next code should not guess uniform names, bake surrogate textures or substitute unrelated shaders.
 
 ### Reproduce the private shader samples
 
@@ -87,11 +87,22 @@ LD_LIBRARY_PATH="$tools/lib/x86_64-linux-gnu" /tmp/hollow-review-venv/bin/python
   Tools/MonoAudit/Diagnostics/translate_graph_samples.py \
   "$stage/extracted/Schedule I/Schedule I_Data" "$stage/shader-identities.json" \
   "$stage/menu-shader-identity-audit.json" "$stage/next-private-graph-samples" \
-  --compiler "$tools/bin/vkd3d-compiler" --cross "$tools/bin/spirv-cross"
+  --compiler "$tools/bin/vkd3d-compiler" --cross "$tools/bin/spirv-cross" \
+  --audit-all-parameter-blobs
 
 cc -Wall -Wextra -Werror -I"$tools/include/vkd3d" \
   Tools/MonoAudit/Diagnostics/map_dxbc_registers.c -L"$tools/lib/x86_64-linux-gnu" \
   -lvkd3d-shader -o "$stage/shader-compiler-tools/map-dxbc-registers"
+
+registers="$stage/next-private-graph-registers"
+mkdir -m 700 "$registers"
+for sample in "$stage"/next-private-graph-samples/*.dxbc; do
+  name=$(basename "$sample" .dxbc)
+  LD_LIBRARY_PATH="$tools/lib/x86_64-linux-gnu" \
+    "$stage/shader-compiler-tools/map-dxbc-registers" "$sample" "$registers/$name.spv"
+done
+python -B Tools/MonoAudit/Diagnostics/check_graph_shader_registers.py \
+  "$stage/next-private-graph-samples" "$registers" --cross "$tools/bin/spirv-cross"
 ```
 
 The local translators were Debian vkd3d 1.2-15+b2, SPIRV-Cross 2021.01.15+1.4.304.1-2, and Microsoft DXC v1.8.2505.1. To reproduce DXIL, feed the compiler's register-preserving SPIR-V output through SPIRV-Cross with `--hlsl --shader-model 50`, then run DXC `-E main -T vs_6_0` for vertex stages and `-E main -T ps_6_0` for fragment stages. DXIL validity only establishes a compile path, not Unity material or device parity.
@@ -116,3 +127,9 @@ The focused run still records the allowlisted `Failed to resolve assembly` occur
 gh run view 48686790334 --json conclusion,jobs,url
 gh run view 48681793187 --json conclusion,jobs,url
 ```
+
+### Custom Shader Graph binding validation
+
+The version 202012090 parameter reader now consumes all 336 distinct vertex and fragment parameter blobs referenced by the six original menu graphs, including 120 with struct records. It keeps unverified numeric fields raw. Compared the shared and decoded per-variant bindings against register-preserving SPIR-V reflection for the 12 sampled stages. All 27 matched Unity variants cover every reflected constant-buffer, texture and sampler register. The reader rejected 1,344 deliberately malformed copies. Rebuilding the sampled SPIR-V with the register mapper produced byte-identical binaries to the previous register-preserving samples.
+
+These checks verify the observed record boundaries and register coverage. They do not validate constant-buffer member semantics, sampler state, pass render state, complete program coverage or the appearance of a Unity material. The next shader step is a private Unity import and rendered comparison of one complete original custom pass, with the original graph sources or an authorized build that supplies the graphics inputs where available. No original shader blobs, decoded metadata, translated source or compiled samples are in Git.
