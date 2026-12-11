@@ -3,12 +3,12 @@ import argparse
 from collections import Counter
 import json
 from pathlib import Path
-import re
 import struct
 
 from UnityPy import load
 from UnityPy.enums import ShaderCompilerPlatform
 
+from metal_stage_metadata import channel_trailer
 from shader_parameter_blob import read_variant_parameters
 from translate_graph_samples import program_entries, segments_by_platform
 
@@ -35,25 +35,6 @@ def source_record(record):
         raise ValueError("Unexpected Metal program entry point.")
     aligned_end = (offset + length + 3) & ~3
     return gpu_type, payload[source:].decode("utf-8"), record[aligned_end:]
-
-
-ATTRIBUTES = {"POSITION0": 0, "NORMAL0": 1, "TANGENT0": 2, "COLOR0": 3,
-              **{f"TEXCOORD{index}": 4 + index for index in range(8)}}
-
-
-def verify_trailer(stage, source, trailer):
-    mask, count = struct.unpack_from("<II", trailer)
-    if len(trailer) != 8 + 8 * count:
-        raise ValueError("Unexpected binding trailer size.")
-    if stage == 24:
-        if mask or count:
-            raise ValueError("Unexpected fragment vertex-channel data.")
-        return
-    channels = re.findall(r"\w+\s+(\w+)\s+\[\[\s*attribute\((\d+)\)", source)
-    expected = [(ATTRIBUTES[name], 13 + int(slot)) for name, slot in channels]
-    observed = list(struct.iter_unpack("<II", trailer[8:]))
-    if observed != expected or mask != sum(1 << channel for channel, _ in expected):
-        raise ValueError("The stored channel map disagrees with the Metal input attributes.")
 
 
 def audit(resources):
@@ -90,7 +71,8 @@ def audit(resources):
                 stage, source, trailing = source_record(raw)
                 counts["stockMetalSourceStages"] += 1
                 counts["stockMetalVertex" if stage == 23 else "stockMetalFragment"] += 1
-                verify_trailer(stage, source, trailing)
+                if trailing != channel_trailer(stage, source):
+                    raise ValueError("The stored channel map disagrees with the Metal input attributes.")
                 counts["sourceStagesWithVerifiedTrailer"] += 1
                 if "#include <metal_stdlib>" not in source:
                     raise ValueError("Expected Metal source in the observed program record.")

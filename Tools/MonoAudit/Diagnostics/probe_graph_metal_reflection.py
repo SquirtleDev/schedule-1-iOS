@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import struct
 
+from metal_stage_metadata import channel_trailer, constant_shape, parameter_blob, verify_parameter_blob
 from translate_graph_samples import dxbc_programs, original_menu_graphs, private_output, run, stages, unity_bindings
 
 VARYING = re.compile(r"\b(\w+)\s+\w+\s*\[\[\s*user\((\w+)\)")
@@ -28,16 +29,15 @@ def metal_layout(source):
             if field is None:
                 raise ValueError("Unrecognized constant-buffer layout in emitted Metal source.")
             metal_type, member = field.groups()
-            dimensions = (metal_type.removeprefix("float") or "1").split("x")
-            columns, rows = map(int, dimensions) if len(dimensions) == 2 else (1, int(dimensions[0]))
-            vector_alignment = {1: 4, 2: 8, 3: 16, 4: 16}[rows]
+            rows, columns, matrix = constant_shape(metal_type)
+            vector_alignment = {1: 4, 2: 8, 3: 16, 4: 16}[rows if matrix else columns]
             alignment = max(alignment, vector_alignment)
             offset = (offset + vector_alignment - 1) & -vector_alignment
             members.append({"name": member, "type": metal_type, "offset": offset})
             assertions.append(
                 f'static_assert(__builtin_offsetof({name}, {member}) == {offset}, "buffer member offset");'
             )
-            offset += columns * vector_alignment
+            offset += (columns if matrix else 1) * vector_alignment
         size = (offset + alignment - 1) & -alignment
         if name not in slots:
             raise ValueError("No binding slot for a declared Metal constant buffer.")
@@ -176,13 +176,17 @@ def find_shader(args):
     return matches[0]
 
 
-def emit_metal(args, filename, data):
+def emit_metal(args, filename, data, gpu_type):
     filename.write_bytes(data)
     metal = filename.with_suffix(".metal")
     if not run([args.hlslcc, filename, metal], filename.with_suffix(".log")):
         raise ValueError("HLSLcc did not emit Metal source for the reflected original stage.")
     source = metal.read_text()
     layout, assertions = metal_layout(source)
+    parameters = parameter_blob(source, layout)
+    verify_parameter_blob(parameters, layout)
+    filename.with_suffix(".parameters").write_bytes(parameters)
+    filename.with_suffix(".channels").write_bytes(channel_trailer(gpu_type, source))
     metal.write_text(source + "\n" + assertions)
     return source, layout
 
@@ -201,7 +205,7 @@ def metal_pair(args):
         selected_passes.add((subshader, pass_index))
         filename = directory / (candidate["stage"] + ".dxbc")
         sources[candidate["stage"]], layouts[candidate["stage"]] = emit_metal(
-            args, filename, attach_reflection(shader, original, candidate)
+            args, filename, attach_reflection(shader, original, candidate), 23 if stage == 1 else 24
         )
     if len(selected_passes) != 1 or set(sources) != {"Vertex", "Fragment"}:
         raise ValueError("Expected a vertex and fragment stage from the same original pass.")
@@ -232,7 +236,9 @@ def metal_all_programs(args):
             data = attach_reflection(shader, original, candidate)
             digest = hashlib.sha256(data).hexdigest()
             if digest not in layouts:
-                source, layouts[digest] = emit_metal(args, directory / (digest + ".dxbc"), data)
+                source, layouts[digest] = emit_metal(
+                    args, directory / (digest + ".dxbc"), data, 23 if stage == 1 else 24
+                )
                 varyings[digest] = set(VARYING.findall(source))
             variants.add((candidate["subshader"], candidate["pass"], candidate["stage"],
                           tuple(candidate["keywords"] or ()), digest))
