@@ -1,6 +1,7 @@
 """Summarize structured Unity build errors without forwarding game data."""
 from collections import Counter
 import json
+import os
 import re
 
 from resolver_diagnostics import ASSEMBLIES
@@ -46,6 +47,59 @@ UNITY_FRAME = re.compile(
     r"(?<![\w.])(?:UnityEditor\.(?:Build(?:Pipeline)?|Scripting|iOS|PlayerSettings|UnityLinker)\."
     r"|UnityEngine\.GUIUtility\.)[A-Za-z.]{1,120}\b(?=\s*\()"
 )
+PLATFORM_NAMES = (
+    "iOS", "iphoneos", "iphonesimulator", "iOSSimulator", "macOS", "OSX",
+    "StandaloneOSX", "StandaloneOSXIntel", "StandaloneOSXIntel64", "StandaloneOSXUniversal",
+    "Windows", "Windows64", "StandaloneWindows", "StandaloneWindows64", "Win64",
+    "Linux", "Linux64", "StandaloneLinux64", "Android", "WebGL", "tvOS", "visionOS",
+    "Metro", "WSAPlayer", "UWP", "NoTarget", "Unknown", "Editor", "Host",
+    "ARM", "ARM64", "ARM64e", "x86", "x64", "x86_64", "AARCH64",
+    "device", "simulator", "Metal", "Direct3D11", "Direct3D12", "Vulkan", "OpenGLCore",
+)
+UNSUPPORTED_PLATFORM = re.compile(
+    r"\bunsupported platform\s*[:=]?\s*['\"`\[]?(?P<platform>[\w.-]+)['\"`\]]?"
+    r"\s+for\s+(?:build\s+)?target\s*[:=]?\s*['\"`\[]?(?P<target>[\w.-]+)",
+    re.IGNORECASE,
+)
+PUBLIC_FRAME = re.compile(
+    r"(?<![\w.])(?P<symbol>(?:UnityEditor\.(?:Build|BuildPipeline|iOS|Scripting|PlayerSettings|UnityLinker)"
+    r"|UnityEngine\.GUIUtility|Unity\.Burst|Unity\.IL2CPP|il2cpp|Mono\.Linker"
+    r"|Unity\.CompilationPipeline|Bee\.BuildProgram|UnityEditor\.Internal)"
+    r"(?:[.+:][A-Za-z][A-Za-z0-9]*){1,12})(?=\s*\()"
+)
+EXCEPTION_NAMES = re.compile(r"\b(?:System\.)?(NullReferenceException|InvalidOperationException|"
+                             r"PlatformNotSupportedException|NotSupportedException|ArgumentException|"
+                             r"FileNotFoundException|DllNotFoundException|EntryPointNotFoundException|"
+                             r"TypeLoadException|BuildFailedException|IOException)\b")
+
+
+def platform_name(token):
+    return next((name for name in PLATFORM_NAMES if name.casefold() == token.casefold().rstrip(".")), "[detail]")
+
+
+def platform_diagnostics(records, editor_log):
+    """Retain only known symbols and target tokens, never paths, parameters, or log snippets."""
+    findings = {}
+    for message, stack, step in records:
+        for match in UNSUPPORTED_PLATFORM.finditer(message):
+            key = tuple(platform_name(match[name]) for name in ("platform", "target"))
+            finding = findings.setdefault(key, {"platform": key[0], "target": key[1], "frames": [],
+                                               "exceptions": [], "buildSteps": []})
+            for field, values in (
+                ("frames", PUBLIC_FRAME.findall(stack + "\n" + message)),
+                ("exceptions", EXCEPTION_NAMES.findall(stack + "\n" + message)),
+                ("buildSteps", [message_shape(step)] if step else []),
+            ):
+                for value in values:
+                    if value not in finding[field] and len(finding[field]) < 12:
+                        finding[field].append(value)
+    # Some native subprocesses write directly to the Editor log.
+    for match in UNSUPPORTED_PLATFORM.finditer(editor_log):
+        key = tuple(platform_name(match[name]) for name in ("platform", "target"))
+        finding = findings.setdefault(key, {"platform": key[0], "target": key[1], "frames": [],
+                                           "exceptions": [], "buildSteps": []})
+        finding["inEditorLog"] = True
+    return list(findings.values())[:12]
 ENGINE_FILES = {
     "ProjectSettings.asset", "EditorBuildSettings.asset", "GraphicsSettings.asset",
     "QualitySettings.asset", "ProjectVersion.txt", "globalgamemanagers", "globalgamemanagers.assets",
@@ -83,12 +137,11 @@ def safe_file_identity(value):
     return None
 
 
-def summarize_build_diagnostics(path):
+def summarize_build_diagnostics(path, editor_log=""):
     messages, kinds, files, frames = Counter(), Counter(), Counter(), Counter()
     seen = set()
-    if not path.is_file():
-        return {"counts": {}, "normalizedMessages": []}
-    with path.open() as stream:
+    records = []
+    with (path.open() if path.is_file() else open(os.devnull)) as stream:
         for raw in stream:
             try:
                 record = json.loads(raw)
@@ -98,6 +151,7 @@ def summarize_build_diagnostics(path):
             if kind not in ("Error", "Exception", "Assert"):
                 continue
             message = record.get("message") or ""
+            records.append((message, record.get("stack") or "", record.get("step") or ""))
             frames.update(set(UNITY_FRAME.findall(record.get("stack") or "")))
             if (kind, message) in seen:
                 continue
@@ -116,6 +170,7 @@ def summarize_build_diagnostics(path):
         "counts": dict(kinds),
         "serializationFileKinds": dict(files.most_common(12)),
         "unityBuildFrames": dict(frames.most_common(12)),
+        "unsupportedPlatforms": platform_diagnostics(records, editor_log),
         "normalizedMessages": [
             {"message": message, "occurrences": count} for message, count in messages.most_common(24)
         ],

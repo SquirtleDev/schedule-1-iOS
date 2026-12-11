@@ -17,6 +17,7 @@ public static class ImportOriginalMenu
         public string kind;
         public string message;
         public string stack;
+        public string step;
     }
 
     public static void Run()
@@ -89,7 +90,7 @@ public static class ImportOriginalMenu
         using (var stream = new StreamWriter(file))
         {
             bool active = true;
-            void Write(string message, string stack, LogType kind)
+            void Write(string message, string stack, LogType kind, string step = null)
             {
                 if (kind != LogType.Error && kind != LogType.Exception && kind != LogType.Assert)
                     return;
@@ -101,24 +102,31 @@ public static class ImportOriginalMenu
                     {
                         kind = kind.ToString(),
                         message = message,
-                        stack = stack
+                        stack = stack,
+                        step = step
                     }));
                     stream.Flush();
                 }
             }
             Application.LogCallback capture = (message, stack, kind) => Write(message, stack, kind);
+            var diagnosticTypes = new[] { LogType.Error, LogType.Exception, LogType.Assert };
+            var previousStackModes = diagnosticTypes.Select(Application.GetStackTraceLogType).ToArray();
+            foreach (var kind in diagnosticTypes)
+                Application.SetStackTraceLogType(kind, StackTraceLogType.Full);
             Application.logMessageReceivedThreaded += capture;
             try
             {
                 var report = BuildPipeline.BuildPlayer(options);
                 foreach (var step in report.steps)
                 foreach (var message in step.messages)
-                    Write(message.content, null, message.type);
+                    Write(message.content, null, message.type, step.name);
                 return report;
             }
             finally
             {
                 Application.logMessageReceivedThreaded -= capture;
+                for (int index = 0; index < diagnosticTypes.Length; index++)
+                    Application.SetStackTraceLogType(diagnosticTypes[index], previousStackModes[index]);
                 lock (gate)
                     active = false;
             }

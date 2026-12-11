@@ -30,7 +30,7 @@ result = {
     "savePickerPatched": "PRIVATE_SAVE_PICKER_PATCHED import=1 export=1 desktopReferences=0" in launch,
     "savePickerNativeARM64Compiled": "PRIVATE_SAVE_PICKER_NATIVE_ARM64_COMPILED" in launch,
     "particleShaderStaged": "PRIVATE_PARTICLE_SHADER_STAGED" in launch,
-    "buildDiagnostics": summarize_build_diagnostics(work / "build-errors.jsonl"),
+    "buildDiagnostics": summarize_build_diagnostics(work / "build-errors.jsonl", raw_menu_log),
 }
 fallback = re.search(r"PRIVATE_PARTICLE_FALLBACK (baseline-missing|staging-failed|staging-timeout)", launch)
 if fallback:
