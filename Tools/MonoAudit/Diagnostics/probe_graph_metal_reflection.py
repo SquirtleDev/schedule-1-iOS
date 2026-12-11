@@ -1,12 +1,15 @@
-"""Test an exact SM4 pass pair with reflection rebuilt from Unity's serialized metadata."""
+"""Translate original SM4/SM5 programs using Unity's serialized reflection."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import struct
 
-from translate_graph_samples import original_menu_graphs, private_output, run, stages, unity_bindings
+from translate_graph_samples import dxbc_programs, original_menu_graphs, private_output, run, stages, unity_bindings
+
+VARYING = re.compile(r"\b(\w+)\s+\w+\s*\[\[\s*user\((\w+)\)")
 
 
 def metal_layout(source):
@@ -14,6 +17,9 @@ def metal_layout(source):
     layouts = []
     assertions = []
     structs = re.findall(r"\bstruct (\w+_Type)\s*\{([^{}]+)\};", source)
+    slots = {name: int(slot) for name, slot in re.findall(
+        r"\bconstant (\w+_Type)&\s+\w+\s*\[\[\s*buffer\s*\((\d+)\)", source
+    )}
     for name, body in structs:
         members = []
         alignment, offset = 1, 0
@@ -33,10 +39,13 @@ def metal_layout(source):
             )
             offset += columns * vector_alignment
         size = (offset + alignment - 1) & -alignment
-        layouts.append({"buffer": name.removesuffix("_Type"), "size": size, "members": members})
+        if name not in slots:
+            raise ValueError("No binding slot for a declared Metal constant buffer.")
+        layouts.append({"buffer": name.removesuffix("_Type"), "slot": slots[name],
+                        "size": size, "members": members})
         assertions.append(f'static_assert(sizeof({name}) == {size}, "buffer size");')
-    if not layouts:
-        raise ValueError("No named Metal constant buffers found.")
+    if len(layouts) != len(re.findall(r"\[\[\s*buffer\s*\(", source)):
+        raise ValueError("Unmodeled Metal buffer bindings.")
     return layouts, "\n".join(assertions) + "\n"
 
 
@@ -62,9 +71,39 @@ class ReflectionTable:
         self.data[offset:offset + len(data)] = data
 
 
-def sm4_reflection(program, names):
+def shader_reflection(program, names, variant, program_version):
+    if program_version not in (0x40, 0x50):
+        raise ValueError("The probe requires shader model 4.0 or 5.0 descriptors.")
+    if variant["bufferBindings"] or variant["textures"] or variant["inlineSamplers"]:
+        raise ValueError("The probe requires shared resource bindings.")
     parameters = program.m_CommonParameters
-    buffers = parameters.m_ConstantBuffers
+    buffer_layouts = {}
+    for buffer in parameters.m_ConstantBuffers:
+        if buffer.m_StructParams:
+            raise ValueError("The probe only supports flat constant buffers.")
+        members = {}
+        for item in buffer.m_MatrixParams:
+            members[names[item.m_NameIndex]] = (item.m_Type, item.m_RowCount, 4, 1,
+                                               item.m_ArraySize, item.m_Index)
+        for item in buffer.m_VectorParams:
+            members[names[item.m_NameIndex]] = (item.m_Type, 1, item.m_Dim, 0,
+                                               item.m_ArraySize, item.m_Index)
+        buffer_layouts[names[buffer.m_NameIndex]] = (buffer.m_Size, members)
+    for buffer in variant["buffers"]:
+        if not buffer["name"]:
+            if buffer["size"] != 0 or buffer["members"] or buffer["structures"]:
+                raise ValueError("Unexpected data in unnamed constant buffer.")
+            continue
+        if buffer["structures"] or buffer["name"] not in buffer_layouts:
+            raise ValueError("The probe only supports flat constant buffers with shared declarations.")
+        _, members = buffer_layouts[buffer["name"]]
+        for member in buffer["members"]:
+            old = members.get(member["name"])
+            if old is not None and old != member["fields"]:
+                raise ValueError("Conflicting shared and variant shader constant fields.")
+            members[member["name"]] = member["fields"]
+        buffer_layouts[buffer["name"]] = (buffer["size"], members)
+
     bindings = [(names[item.m_NameIndex], 0, 0, 0, 0, item.m_Index)
                 for item in parameters.m_ConstantBufferBindings]
     samplers = set()
@@ -81,46 +120,44 @@ def sm4_reflection(program, names):
         raise ValueError("The probe requires simple buffer and texture bindings.")
 
     table = ReflectionTable()
-    buffer_offset = table.append(bytes(24 * len(buffers)))
+    buffer_offset = table.append(bytes(24 * len(buffer_layouts)))
     resource_offset = table.append(bytes(32 * len(bindings)))
-    table.write(0, len(buffers), buffer_offset, len(bindings), resource_offset, 0x400, 0, 0)
-    for index, buffer in enumerate(buffers):
-        if buffer.m_StructParams:
-            raise ValueError("The probe only supports flat constant buffers.")
-        members = [(item, True) for item in buffer.m_MatrixParams] + [
-            (item, False) for item in buffer.m_VectorParams
-        ]
-        member_offset = table.append(bytes(24 * len(members)))
-        name = table.string(names[buffer.m_NameIndex])
-        table.write(buffer_offset + index * 24, name, len(members), member_offset, buffer.m_Size, 0, 0)
-        for slot, (item, matrix) in enumerate(sorted(members, key=lambda member: member[0].m_Index)):
-            if item.m_Type != 0 or item.m_ArraySize != 0:
+    table.write(0, len(buffer_layouts), buffer_offset, len(bindings), resource_offset, program_version << 4, 0, 0)
+    stride = 40 if program_version == 0x50 else 24
+    for index, (name, (size, members)) in enumerate(buffer_layouts.items()):
+        member_offset = table.append(bytes(stride * len(members)))
+        table.write(buffer_offset + index * 24, table.string(name), len(members), member_offset, size, 0, 0)
+        for slot, (member, fields) in enumerate(sorted(members.items(), key=lambda item: item[1][-1])):
+            kind, rows, columns, matrix, array, offset = fields
+            if kind != 0 or array != 0:
                 raise ValueError("The probe only supports direct float constants.")
-            rows = item.m_RowCount if matrix else 1
-            columns = 4 if matrix else item.m_Dim
             shader_type = 3 if matrix else int(columns > 1)
             type_offset = table.append(struct.pack("<6HI", shader_type, 3, rows, columns, 0, 0, 0))
-            table.write(member_offset + slot * 24, table.string(names[item.m_NameIndex]),
-                        item.m_Index, rows * columns * 4, 2, type_offset, 0)
+            table.write(member_offset + slot * stride, table.string(member), offset,
+                        rows * columns * 4, 2, type_offset, 0)
     for index, (name, *binding) in enumerate(bindings):
         table.write(resource_offset + 32 * index, table.string(name), *binding, 1, 0)
     return bytes(table.data)
 
 
-def attach_reflection(bytecode, reflection):
+def dxbc_chunks(bytecode):
     count, = struct.unpack_from("<I", bytecode, 28)
     offsets = struct.unpack_from(f"<{count}I", bytecode, 32)
-    chunks = []
     for offset in offsets:
-        tag = bytecode[offset:offset + 4]
         size, = struct.unpack_from("<I", bytecode, offset + 4)
-        if tag == b"RDEF":
-            raise ValueError("The original already has D3D reflection.")
-        if tag in (b"SHEX", b"SHDR"):
-            version, = struct.unpack_from("<I", bytecode, offset + 8)
-            if version & 0xFFFF != 0x0040:
-                raise ValueError("The probe requires shader model 4.0 descriptors.")
-        chunks.append(bytecode[offset:offset + 8 + size])
+        yield bytecode[offset:offset + 8 + size]
+
+
+def attach_reflection(shader, original, candidate):
+    chunks = list(dxbc_chunks(original))
+    if any(chunk.startswith(b"RDEF") for chunk in chunks):
+        raise ValueError("The original already has D3D reflection.")
+    code, = [chunk for chunk in chunks if chunk[:4] in (b"SHEX", b"SHDR")]
+    version, = struct.unpack_from("<I", code, 8)
+    shader_pass = shader.m_ParsedForm.m_SubShaders[candidate["subshader"]].m_Passes[candidate["pass"]]
+    program = getattr(shader_pass, "prog" + candidate["stage"])
+    names = {index: name for name, index in shader_pass.m_NameIndices}
+    reflection = shader_reflection(program, names, candidate["variantParameters"], version & 0xFFFF)
     chunks.append(b"RDEF" + words(len(reflection)) + reflection)
     offset = 32 + 4 * len(chunks)
     locations = []
@@ -131,12 +168,27 @@ def attach_reflection(bytecode, reflection):
     return b"DXBC" + bytes(16) + words(1, offset, len(chunks), *locations) + b"".join(chunks)
 
 
-def metal_pair(args):
+def find_shader(args):
     matches = [shader for shader in original_menu_graphs(args.game_data, args.shader_inventory, args.menu_shader_audit)
                if shader.m_ParsedForm.m_Name == args.shader]
     if len(matches) != 1:
         raise ValueError("Expected one original shader identity.")
-    shader, = matches
+    return matches[0]
+
+
+def emit_metal(args, filename, data):
+    filename.write_bytes(data)
+    metal = filename.with_suffix(".metal")
+    if not run([args.hlslcc, filename, metal], filename.with_suffix(".log")):
+        raise ValueError("HLSLcc did not emit Metal source for the reflected original stage.")
+    source = metal.read_text()
+    layout, assertions = metal_layout(source)
+    metal.write_text(source + "\n" + assertions)
+    return source, layout
+
+
+def metal_pair(args):
+    shader = find_shader(args)
     directory = private_output(args.private_output)
     selected_passes = set()
     sources = {}
@@ -147,35 +199,62 @@ def metal_pair(args):
         candidate, = candidates
         subshader, pass_index = candidate["subshader"], candidate["pass"]
         selected_passes.add((subshader, pass_index))
-        shader_pass = shader.m_ParsedForm.m_SubShaders[subshader].m_Passes[pass_index]
-        program = getattr(shader_pass, "prog" + candidate["stage"])
-        variant = candidate["variantParameters"]
-        if (variant["bufferBindings"] or variant["textures"] or variant["inlineSamplers"]
-                or any(item["members"] or item["structures"] for item in variant["buffers"])):
-            raise ValueError("The probe requires a pass fully described by the shared parameter records.")
-        names = {index: name for name, index in shader_pass.m_NameIndices}
         filename = directory / (candidate["stage"] + ".dxbc")
-        filename.write_bytes(attach_reflection(original, sm4_reflection(program, names)))
-        metal = filename.with_suffix(".metal")
-        if not run([args.hlslcc, filename, metal], filename.with_suffix(".log")):
-            raise ValueError("HLSLcc did not emit Metal source for the reflected original stage.")
-        source = metal.read_text()
-        layout, assertions = metal_layout(source)
-        # Keep the derived layout for reconstructing parameter records later.
-        metal.write_text(source + "\n" + assertions)
-        sources[candidate["stage"]] = source
-        layouts[candidate["stage"]] = layout
+        sources[candidate["stage"]], layouts[candidate["stage"]] = emit_metal(
+            args, filename, attach_reflection(shader, original, candidate)
+        )
     if len(selected_passes) != 1 or set(sources) != {"Vertex", "Fragment"}:
         raise ValueError("Expected a vertex and fragment stage from the same original pass.")
     # Varying keys include the semantic, so compare each semantic and its type.
-    pattern = re.compile(r"\b(\w+)\s+\w+\s*\[\[\s*user\((\w+)\)")
-    vertex = set(pattern.findall(sources["Vertex"]))
-    fragment = set(pattern.findall(sources["Fragment"]))
+    vertex = set(VARYING.findall(sources["Vertex"]))
+    fragment = set(VARYING.findall(sources["Fragment"]))
     if not fragment or not fragment <= vertex:
         raise ValueError("The Metal stages disagree on the varying interface.")
     (directory / "buffer-layouts.json").write_text(json.dumps(layouts, indent=2) + "\n")
     return {"originalPasses": 1, "hlslccMetalStages": 2, "linkedVaryings": len(fragment),
             "buffersWithLayoutAssertions": sum(map(len, layouts.values()))}
+
+
+def metal_all_programs(args):
+    shader = find_shader(args)
+    directory = private_output(args.private_output)
+    programs = {}
+    for stage, original in dxbc_programs(shader):
+        programs[hashlib.sha256(original).digest()] = stage, original
+    variants = set()
+    layouts = {}
+    varyings = {}
+    for stage, original in programs.values():
+        candidates = unity_bindings(shader, original, stage)
+        if not candidates or any("variantParameters" not in item for item in candidates):
+            raise ValueError("An original stage has no fully decoded Unity variant binding.")
+        for candidate in candidates:
+            data = attach_reflection(shader, original, candidate)
+            digest = hashlib.sha256(data).hexdigest()
+            if digest not in layouts:
+                source, layouts[digest] = emit_metal(args, directory / (digest + ".dxbc"), data)
+                varyings[digest] = set(VARYING.findall(source))
+            variants.add((candidate["subshader"], candidate["pass"], candidate["stage"],
+                          tuple(candidate["keywords"] or ()), digest))
+    checked = 0
+    passes = {(subshader, shader_pass) for subshader, shader_pass, _, _, _ in variants}
+    for subshader, shader_pass in passes:
+        vertices = [(set(keywords), digest) for sub, index, stage, keywords, digest in variants
+                    if (sub, index, stage) == (subshader, shader_pass, "Vertex")]
+        fragments = [(set(keywords), digest) for sub, index, stage, keywords, digest in variants
+                     if (sub, index, stage) == (subshader, shader_pass, "Fragment")]
+        joint = set.union(set(), *(keywords for keywords, _ in vertices)) & set.union(
+            set(), *(keywords for keywords, _ in fragments)
+        )
+        for keywords, digest in fragments:
+            candidates = [vertex for vk, vertex in vertices if vk & joint == keywords & joint]
+            if not candidates or any(not varyings[digest] <= varyings[vertex] for vertex in candidates):
+                raise ValueError("An original pass has incompatible Metal varyings.")
+            checked += 1
+    (directory / "buffer-layouts.json").write_text(json.dumps(layouts, indent=2) + "\n")
+    (directory / "program-mapping.json").write_text(json.dumps(sorted(variants), indent=2) + "\n")
+    return {"originalPrograms": len(programs), "mappedVariants": len(variants),
+            "hlslccMetalStages": len(layouts), "passes": len(passes), "matchedFragmentVariants": checked}
 
 
 if __name__ == "__main__":
@@ -186,5 +265,8 @@ if __name__ == "__main__":
     parser.add_argument("private_output", type=Path)
     parser.add_argument("--hlslcc", type=Path, required=True)
     parser.add_argument("--shader", required=True)
+    parser.add_argument("--all-programs", action="store_true")
     os.umask(0o077)
-    print(json.dumps(metal_pair(parser.parse_args()), sort_keys=True))
+    args = parser.parse_args()
+    result = metal_all_programs(args) if args.all_programs else metal_pair(args)
+    print(json.dumps(result, sort_keys=True))

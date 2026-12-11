@@ -43,21 +43,32 @@ if len(matches) != 1:
 PY
 "$stage/python/bin/python" -B "$diagnostics/probe_graph_metal_reflection.py" \
     "$stage/game/Schedule I/Schedule I_Data" "$stage/inventory.json" "$stage/selection.json" \
-    "$stage/stages" --hlslcc "$stage/hlslcc-probe" --shader 'Shader Graphs/Particle Shader' \
-    >"$stage/reflection.log" 2>&1 || { echo "Original shader pair reflection failed."; exit 1; }
-echo "The original vertex and fragment pair translated with matching varyings."
+    "$stage/stages" --hlslcc "$stage/hlslcc-probe" --shader 'Shader Graphs/Particle Shader' --all-programs \
+    >"$stage/reflection.log" 2>&1 || { echo "Original shader program reflection failed."; exit 1; }
+"$stage/python/bin/python" -B - "$stage/reflection.log" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+result = json.loads(Path(sys.argv[1]).read_text())
+for name in ("originalPrograms", "mappedVariants", "matchedFragmentVariants", "passes", "hlslccMetalStages"):
+    print(f"{name}={int(result[name])}")
+PY
 
 if ! xcrun --sdk iphoneos metal --version >"$stage/metal-tool.log" 2>&1; then
     xcodebuild -downloadComponent MetalToolchain >"$stage/metal-tool-install.log" 2>&1 \
         || { echo "Apple Metal toolchain unavailable."; exit 1; }
 fi
-for shader in Vertex Fragment; do
+count=0
+for shader in "$stage"/stages/*.metal; do
+    name=$(basename "$shader" .metal)
     xcrun --sdk iphoneos metal -c -std=ios-metal2.4 -mios-version-min=16.0 \
-        "$stage/stages/$shader.metal" -o "$stage/$shader.air" >"$stage/$shader.compiler.log" 2>&1 \
-        || { echo "iPhoneOS Metal compiler rejected the $shader stage."; exit 1; }
-    test -s "$stage/$shader.air"
-    xcrun --sdk iphoneos metallib "$stage/$shader.air" -o "$stage/$shader.metallib" \
-        >"$stage/$shader.linker.log" 2>&1 || { echo "iPhoneOS Metal library link failed for $shader."; exit 1; }
-    test "$(head -c 4 "$stage/$shader.metallib")" = MTLB
+        "$shader" -o "$stage/$name.air" >"$stage/$name.compiler.log" 2>&1 \
+        || { echo "iPhoneOS Metal compiler rejected a stage after $count compiled stages."; exit 1; }
+    test -s "$stage/$name.air"
+    xcrun --sdk iphoneos metallib "$stage/$name.air" -o "$stage/$name.metallib" \
+        >"$stage/$name.linker.log" 2>&1 || { echo "iPhoneOS Metal library link failed."; exit 1; }
+    test "$(head -c 4 "$stage/$name.metallib")" = MTLB
+    count=$((count + 1))
 done
-echo "Compiled and linked both original-program stages with the iPhoneOS Metal SDK."
+echo "Compiled and linked $count original-program stages with the iPhoneOS Metal SDK."
