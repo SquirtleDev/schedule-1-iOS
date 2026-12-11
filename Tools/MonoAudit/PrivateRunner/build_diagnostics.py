@@ -33,6 +33,7 @@ divisionbyzeroexception indexoutofrangeexception typeloadexception shadercompile
 il2cpp burst arm64 iphoneos on of in for from the this and an as by while
 expected detected length greater smaller than minimum maximum actual range
 tags state dependencies objects packing packed compressed non readable
+may corrupted newer older previous set instance from same editor internal
 """.split()) | {assembly.lower() for assembly in ASSEMBLIES}
 
 PROBLEM = re.compile(
@@ -41,6 +42,20 @@ PROBLEM = re.compile(
 )
 QUOTED = re.compile(r'''"[^"\r\n]+"|'[^'\r\n]+'|`[^`\r\n]+`''')
 TOKEN = re.compile(r"[\w./\\:$@-]+|\[detail\]")
+UNITY_FRAME = re.compile(
+    r"(?<![\w.])(?:UnityEditor\.(?:Build(?:Pipeline)?|Scripting|iOS|PlayerSettings|UnityLinker)\."
+    r"|UnityEngine\.GUIUtility\.)[A-Za-z.]{1,120}\b(?=\s*\()"
+)
+ENGINE_FILES = {
+    "ProjectSettings.asset", "EditorBuildSettings.asset", "GraphicsSettings.asset",
+    "QualitySettings.asset", "ProjectVersion.txt", "globalgamemanagers", "globalgamemanagers.assets",
+    "boot.config", "buildPlayerData.json", "BuildPlayerData.json", "link.xml",
+    "ScriptingAssemblies.json", "RuntimeInitializeOnLoads.json", "SceneList.json",
+    "PlayerAssemblies.json", "PlayerDataCache", "BuildPlayerData", "UnityEditor.iOS.Extensions.dll",
+}
+ROOTS = {"Assets", "Library", "Packages", "ProjectSettings", "Temp", "il2cpp", "PlayerDataCache", "Bee"}
+EXTENSIONS = {".asset", ".assets", ".bundle", ".dll", ".json", ".xml", ".cs", ".shader", ".unity",
+              ".yaml", ".bin", ".dat", ".txt", ".resS", ".resource", ".cache"}
 
 
 def message_shape(line):
@@ -56,8 +71,20 @@ def message_shape(line):
     return " ".join(shape).strip()
 
 
+def safe_file_identity(value):
+    parts = value.replace("\\", "/").split("/")
+    basename = parts[-1].strip(" ")
+    root = next((part for part in parts if part in ROOTS), None)
+    if basename in ENGINE_FILES:
+        return "/".join(part for part in (root, basename) if part)
+    extension = "." + basename.rsplit(".", 1)[-1] if "." in basename else ""
+    if root or extension in EXTENSIONS:
+        return "/".join(part for part in (root, "[asset]" + (extension if extension in EXTENSIONS else "")) if part)
+    return None
+
+
 def summarize_build_diagnostics(path):
-    messages, kinds = Counter(), Counter()
+    messages, kinds, files, frames = Counter(), Counter(), Counter(), Counter()
     seen = set()
     if not path.is_file():
         return {"counts": {}, "normalizedMessages": []}
@@ -71,6 +98,7 @@ def summarize_build_diagnostics(path):
             if kind not in ("Error", "Exception", "Assert"):
                 continue
             message = record.get("message") or ""
+            frames.update(set(UNITY_FRAME.findall(record.get("stack") or "")))
             if (kind, message) in seen:
                 continue
             seen.add((kind, message))
@@ -78,11 +106,16 @@ def summarize_build_diagnostics(path):
             for line in message.splitlines()[:100]:
                 if not PROBLEM.search(line):
                     continue
+                if re.search(r"failed to load|was serialized", line, re.IGNORECASE):
+                    paths = {safe_file_identity(quoted[1:-1]) for quoted in QUOTED.findall(line)}
+                    files.update(identity for identity in paths if identity)
                 shape = message_shape(line)
                 if shape and shape != "[detail]":
                     messages[shape] += 1
     return {
         "counts": dict(kinds),
+        "serializationFileKinds": dict(files.most_common(12)),
+        "unityBuildFrames": dict(frames.most_common(12)),
         "normalizedMessages": [
             {"message": message, "occurrences": count} for message, count in messages.most_common(24)
         ],

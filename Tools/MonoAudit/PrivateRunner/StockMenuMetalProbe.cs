@@ -99,6 +99,31 @@ public static class StockMenuMetalProbe
             stages > 0 && failures == 0;
     }
 
+    public static bool VerifySerializedParticle(string manifestPath)
+    {
+        var source = JsonUtility.FromJson<Manifest>(File.ReadAllText(manifestPath)).shaders.Single();
+        var shader = AssetDatabase.LoadAssetAtPath<Shader>(source.shaderAsset);
+        int passes = 0;
+        int bindings = 0;
+        bool identity = shader != null && shader.name == source.shaderName &&
+            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(shader, out string guid, out long fileId) &&
+            guid == source.guid && fileId == 4800000;
+        if (identity)
+        {
+            var data = ShaderUtil.GetShaderData(shader);
+            if (data != null)
+                for (int index = 0; index < data.SerializedSubshaderCount; index++)
+                    passes += data.GetSerializedSubshader(index).PassCount;
+            bindings = source.materials.Count(input =>
+            {
+                var material = AssetDatabase.LoadAssetAtPath<Material>(input.path);
+                return material != null && material.shader == shader;
+            });
+        }
+        Debug.Log($"PRIVATE_MENU_PARTICLE_METAL identity={(identity ? 1 : 0)} passes={passes} bound={bindings}");
+        return identity && passes == 4 && bindings == 2;
+    }
+
     private static ShaderData.Pass FindPass(Shader shader)
     {
         var data = ShaderUtil.GetShaderData(shader);

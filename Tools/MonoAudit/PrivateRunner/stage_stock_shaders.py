@@ -110,7 +110,7 @@ def migrate_shader_pointers(project, work, ids):
             material.write_bytes(updated)
 
 
-def write_material_manifest(project, work, mappings):
+def write_material_manifest(project, work, mappings, expected=94, filename="stock-menu-metal-input.json"):
     menu = (project / "Assets/Scenes/Menu.unity").read_text()
     dependencies = set(re.findall(r"\bguid: ([0-9a-f]{32})", menu))
     by_shader = {entry["guid"]: {"guid": entry["guid"], "shaderAsset": entry["with"],
@@ -131,8 +131,20 @@ def write_material_manifest(project, work, mappings):
             "keywords": re.findall(r"^  - (\S+)", keywords[1], re.MULTILINE) if keywords else [],
         })
     count = sum(len(item["materials"]) for item in by_shader.values())
-    if count != 94:
-        raise ValueError("Recovered shader manifest did not contain the 94 expected stock materials.")
-    manifest = work / "stock-menu-metal-input.json"
+    if count != expected:
+        raise ValueError("Recovered shader manifest did not contain the expected material count.")
+    manifest = work / filename
     manifest.write_text(json.dumps({"shaders": list(by_shader.values())}))
     return manifest
+
+
+def write_particle_manifest(project, work):
+    shader = project / "Assets/Shader/Shader Graphs_Particle Shader.asset"
+    if not re.search(r"^--- !u!48 &4800000$", shader.read_text(), re.MULTILINE):
+        raise ValueError("The Metal particle asset did not retain its original Shader file ID.")
+    guid = GUID.search(shader.with_suffix(".asset.meta").read_text())
+    if not guid:
+        raise ValueError("The Metal particle asset has no recovered Shader GUID.")
+    mapping = {"guid": guid[1], "with": shader.relative_to(project).as_posix(),
+               "shader": "Shader Graphs/Particle Shader"}
+    return write_material_manifest(project, work, [mapping], expected=2, filename="particle-metal-input.json")

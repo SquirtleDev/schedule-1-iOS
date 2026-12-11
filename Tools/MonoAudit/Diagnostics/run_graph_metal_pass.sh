@@ -1,7 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
-stage="$PRIVATE_METAL_DIR"
+if [[ "${1:-}" == --serialize ]]; then
+    data="$2"
+    baseline="$3"
+    stage="$4"
+    mkdir -m 700 "$stage"
+    serialize=1
+else
+    stage="$PRIVATE_METAL_DIR"
+    data="$stage/game/Schedule I/Schedule I_Data"
+    serialize=0
+fi
 diagnostics="$PWD/Tools/MonoAudit/Diagnostics"
 revision=3ea1fcd6bd0ac445bc078de0bf32f0950188577b
 source="$stage/hlslcc"
@@ -18,7 +28,7 @@ tar xzf "$stage/hlslcc.tar.gz" --strip-components=1 -C "$source"
 python3 -m venv "$stage/python"
 "$stage/python/bin/python" -m pip install --disable-pip-version-check UnityPy==1.25.4 >"$stage/pip.log" 2>&1 \
     || { echo "Unity asset inspector installation failed."; exit 1; }
-"$stage/python/bin/python" -B - "$stage" "$diagnostics/.." >"$stage/stage.log" 2>&1 <<'PY' || { echo "Private shader input staging failed."; exit 1; }
+"$stage/python/bin/python" -B - "$stage" "$diagnostics/.." "$data" "$serialize" >"$stage/stage.log" 2>&1 <<'PY' || { echo "Private shader input staging failed."; exit 1; }
 import json
 from pathlib import Path
 import sys
@@ -31,8 +41,9 @@ root = Path(sys.argv[1])
 member = "Schedule I/Schedule I_Data/sharedassets0.assets"
 game = root / "game"
 name = "Shader Graphs/Particle Shader"
-stage(root / "mono.zip", game, include=lambda filename: filename == member)
-original = game / member
+if sys.argv[4] == "0":
+    stage(root / "mono.zip", game, include=lambda filename: filename == member)
+original = Path(sys.argv[3]) / "sharedassets0.assets"
 matches = [{"file": original.name, "pathId": entry.path_id, "name": name}
            for entry in load(str(original)).objects
            if entry.type.name == "Shader" and getattr(entry.read().m_ParsedForm, "m_Name", None) == name]
@@ -42,7 +53,7 @@ if len(matches) != 1:
 (root / "selection.json").write_text(json.dumps({"privateShaderCounts": {name: 1}}))
 PY
 "$stage/python/bin/python" -B "$diagnostics/probe_graph_metal_reflection.py" \
-    "$stage/game/Schedule I/Schedule I_Data" "$stage/inventory.json" "$stage/selection.json" \
+    "$data" "$stage/inventory.json" "$stage/selection.json" \
     "$stage/stages" --hlslcc "$stage/hlslcc-probe" --shader 'Shader Graphs/Particle Shader' --all-programs \
     >"$stage/reflection.log" 2>&1 || { echo "Original shader program reflection failed."; exit 1; }
 "$stage/python/bin/python" -B - "$stage/reflection.log" <<'PY'
@@ -54,6 +65,14 @@ result = json.loads(Path(sys.argv[1]).read_text())
 for name in ("originalPrograms", "mappedVariants", "matchedFragmentVariants", "passes", "hlslccMetalStages"):
     print(f"{name}={int(result[name])}")
 PY
+
+if [[ "$serialize" == 1 ]]; then
+    "$stage/python/bin/python" -B "$diagnostics/stage_original_metal_asset.py" \
+        "$baseline" "$data/sharedassets0.assets" "$stage/stages" "$stage/replacement" \
+        --shader 'Shader Graphs/Particle Shader'
+    echo "PRIVATE_PARTICLE_SHADER_STAGED"
+    exit 0
+fi
 
 if ! xcrun --sdk iphoneos metal --version >"$stage/metal-tool.log" 2>&1; then
     xcodebuild -downloadComponent MetalToolchain >"$stage/metal-tool-install.log" 2>&1 \

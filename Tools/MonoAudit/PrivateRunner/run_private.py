@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from download_drive import OAUTH_FIELDS, download
 from stage_zip import stage
-from stage_stock_shaders import stage_stock_shaders
+from stage_stock_shaders import stage_stock_shaders, write_particle_manifest
 from stage_save_picker import stage_save_picker
 
 FILE_ID = "1YqtJTMzScDC-lDoIZw-ZBUapVjQaTHOR"
@@ -52,11 +52,11 @@ def unity(executable, project, method, log, *args):
                               stderr=subprocess.STDOUT, timeout=2700).returncode
 
 
-def recover_menu(ripper, data, work):
+def recover_menu(ripper, data, work, particle_override=None):
     subset = work / "menu-input" / "Schedule I_Data"
     (subset / "Managed").mkdir(parents=True)
     for name in MENU_INPUTS:
-        source = data / name
+        source = particle_override if particle_override and name == particle_override.name else data / name
         if source.is_file():
             os.link(source, subset / name)
     for source in (data / "Managed").glob("*.dll"):
@@ -143,8 +143,10 @@ def main():
     parser.add_argument("--link-ios", action="store_true", help="Attempt an unsigned Xcode build after import.")
     parser.add_argument("--stage-ios-save-picker", action="store_true",
                         help="Apply the tested save-picker adaptation to a fresh private recovery.")
+    parser.add_argument("--stage-particle-metal", action="store_true",
+                        help="Import the recovered original particle shader with native Metal stages.")
     args = parser.parse_args()
-    if (args.check_stock_metal or args.stage_ios_save_picker) and args.project:
+    if (args.check_stock_metal or args.stage_ios_save_picker or args.stage_particle_metal) and args.project:
         parser.error("Private overlays require a fresh recovery.")
     if sys.platform != "darwin":
         parser.error("Run on the authorized macOS host.")
@@ -186,7 +188,17 @@ def main():
             raise RuntimeError("Input does not match the verified Mono archive.")
         stage(archive, work / "game", include=menu_zip_member)
         data = work / "game" / "Schedule I" / "Schedule I_Data"
-        project = recover_menu(args.assetripper.resolve(), data, work)
+        particle = None
+        if args.stage_particle_metal:
+            contents = args.unity.resolve().parents[1]
+            baseline = contents / "PlaybackEngines/iOSSupport/Trampoline/Data/unity default resources"
+            staging = work / "particle-metal"
+            subprocess.run(
+                ["/bin/bash", HERE.parent / "Diagnostics/run_graph_metal_pass.sh",
+                 "--serialize", data, baseline, staging], env=editor_env(), check=True, timeout=400
+            )
+            particle = staging / "replacement/sharedassets0.assets"
+        project = recover_menu(args.assetripper.resolve(), data, work, particle)
         if args.stage_ios_save_picker:
             stage_save_picker(project, work, args.unity.resolve().parents[1], data / "Managed")
     editor_scripts = project / "Assets/Editor/MonoAudit"
@@ -203,6 +215,8 @@ def main():
     extra = ("-privateMenuExport", xcode) if args.link_ios else ()
     if stock_input:
         extra += ("-privateStockMetalCheck", stock_input)
+    if args.stage_particle_metal:
+        extra += ("-privateParticleMetalCheck", write_particle_manifest(project, work))
     code = unity(args.unity.resolve(), project, "ImportOriginalMenu.Run", log, *extra)
     summary = import_status(log)
     print(json.dumps(summary, sort_keys=True))

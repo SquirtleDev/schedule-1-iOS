@@ -29,6 +29,7 @@ result = {
     "verifiedUnsignedIPhoneOSBinary": "Verified unsigned ARM64 iPhoneOS executable in private staging." in launch,
     "savePickerPatched": "PRIVATE_SAVE_PICKER_PATCHED import=1 export=1 desktopReferences=0" in launch,
     "savePickerNativeARM64Compiled": "PRIVATE_SAVE_PICKER_NATIVE_ARM64_COMPILED" in launch,
+    "particleShaderStaged": "PRIVATE_PARTICLE_SHADER_STAGED" in launch,
     "buildDiagnostics": summarize_build_diagnostics(work / "build-errors.jsonl"),
 }
 if not result["savePickerPatched"]:
@@ -85,4 +86,7 @@ if raw_menu_log:
     identities = re.findall(r"PRIVATE_MENU_STOCK_ASSET_IDENTITIES shaders=(\d+) materials=(\d+)", raw_menu_log)
     if identities:
         result["stockAssetIdentities"] = dict(zip(("shaders", "materials"), map(int, identities[-1])))
+    particle = re.findall(r"PRIVATE_MENU_PARTICLE_METAL identity=(0|1) passes=(\d+) bound=(\d+)", raw_menu_log)
+    if particle:
+        result["particleMetal"] = dict(zip(("identity", "passes", "bound"), map(int, particle[-1])))
 print(json.dumps(result, sort_keys=True))

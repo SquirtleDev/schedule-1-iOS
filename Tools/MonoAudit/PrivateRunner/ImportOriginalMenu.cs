@@ -16,6 +16,7 @@ public static class ImportOriginalMenu
     {
         public string kind;
         public string message;
+        public string stack;
     }
 
     public static void Run()
@@ -36,6 +37,10 @@ public static class ImportOriginalMenu
         int shaderCheck = Array.IndexOf(args, "-privateStockMetalCheck");
         if (shaderCheck >= 0 && (shaderCheck + 1 == args.Length || !StockMenuMetalProbe.Verify(args[shaderCheck + 1])))
             throw new BuildFailedException("The stock shader Metal probe did not pass.");
+        int particleCheck = Array.IndexOf(args, "-privateParticleMetalCheck");
+        if (particleCheck >= 0 && (particleCheck + 1 == args.Length ||
+                                  !StockMenuMetalProbe.VerifySerializedParticle(args[particleCheck + 1])))
+            Debug.LogWarning("The serialized particle shader did not pass the original material binding check.");
         int exportIndex = Array.IndexOf(args, "-privateMenuExport");
         if (exportIndex < 0)
             return;
@@ -84,7 +89,7 @@ public static class ImportOriginalMenu
         using (var stream = new StreamWriter(file))
         {
             bool active = true;
-            void Write(string message, LogType kind)
+            void Write(string message, string stack, LogType kind)
             {
                 if (kind != LogType.Error && kind != LogType.Exception && kind != LogType.Assert)
                     return;
@@ -95,19 +100,20 @@ public static class ImportOriginalMenu
                     stream.WriteLine(JsonUtility.ToJson(new BuildDiagnostic
                     {
                         kind = kind.ToString(),
-                        message = message
+                        message = message,
+                        stack = stack
                     }));
                     stream.Flush();
                 }
             }
-            Application.LogCallback capture = (message, _, kind) => Write(message, kind);
+            Application.LogCallback capture = (message, stack, kind) => Write(message, stack, kind);
             Application.logMessageReceivedThreaded += capture;
             try
             {
                 var report = BuildPipeline.BuildPlayer(options);
                 foreach (var step in report.steps)
                 foreach (var message in step.messages)
-                    Write(message.content, message.type);
+                    Write(message.content, null, message.type);
                 return report;
             }
             finally
