@@ -95,19 +95,29 @@ def stage_stock_shaders(project, work, unity_contents):
 def migrate_shader_pointers(project, work, ids):
     # A ShaderImporter object keeps the Shader GUID/file ID but uses an imported
     # asset reference (3), whereas the recovered native .asset reference is 2.
-    pointer = re.compile(rb"(\bm_Shader:\s*\{fileID: 4800000, guid: ([0-9a-f]{32}), type: )2(?=\})")
+    pointer = re.compile(rb"(\{fileID: 4800000, guid: ([0-9a-f]{32}), type: )2(?=\})")
     encoded_ids = {item.encode("ascii") for item in ids}
-    for material in (project / "Assets").rglob("*.mat"):
-        original = material.read_bytes()
-        updated = pointer.sub(
-            lambda match: match[1] + b"3" if match[2] in encoded_ids else match[0],
-            original,
-        )
-        if original != updated:
-            backup = work / "original-materials" / material.relative_to(project)
-            backup.parent.mkdir(parents=True, exist_ok=True)
-            backup.write_bytes(original)
-            material.write_bytes(updated)
+    updated_files = 0
+    for folder in ("Assets", "ProjectSettings"):
+        for asset in (project / folder).rglob("*"):
+            if not asset.is_file():
+                continue
+            with asset.open("rb") as stream:
+                header = stream.read(18)
+                if not header.startswith((b"%YAML ", b"fileFormatVersion:")):
+                    continue
+                original = header + stream.read()
+            updated = pointer.sub(
+                lambda match: match[1] + b"3" if match[2] in encoded_ids else match[0],
+                original,
+            )
+            if original != updated:
+                backup = work / "original-shader-references" / asset.relative_to(project)
+                backup.parent.mkdir(parents=True, exist_ok=True)
+                backup.write_bytes(original)
+                asset.write_bytes(updated)
+                updated_files += 1
+    print(f"PRIVATE_STOCK_SHADER_REFERENCE_FILES={updated_files}", flush=True)
 
 
 def write_material_manifest(project, work, mappings, expected=94, filename="stock-menu-metal-input.json"):

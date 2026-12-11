@@ -192,6 +192,8 @@ def main():
         if args.stage_particle_metal:
             contents = args.unity.resolve().parents[1]
             baseline = contents / "PlaybackEngines/iOSSupport/Trampoline/Data/unity default resources"
+            if not baseline.is_file():
+                baseline = contents / "Resources/unity default resources"
             staging = work / "particle-metal"
             if not baseline.is_file():
                 print("PRIVATE_PARTICLE_FALLBACK baseline-missing", flush=True)

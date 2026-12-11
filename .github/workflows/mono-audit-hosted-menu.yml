@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   private-menu:
-    if: github.repository == 'dracomain64n63-maker/schedule-1-iOS' && github.ref == 'refs/heads/codex/schedule-i-mono-audit'
+    if: github.repository == 'SquirtleDev/schedule-1-iOS' && github.ref == 'refs/heads/codex/schedule-i-mono-audit'
     runs-on: macos-15
     timeout-minutes: 55
     steps:
