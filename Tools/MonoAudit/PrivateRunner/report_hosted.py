@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 
 from run_private import import_status
+from resolver_diagnostics import summarize_resolution
 
 entry = os.getenv("PRIVATE_JOB_DIR")
 if not entry:
@@ -63,4 +64,5 @@ if raw_menu_log:
     ]
     result["knownNamesInBuildErrors"] = [name for name in known if any(name in line for line in error_lines)]
     result["errorLineCount"] = len(error_lines)
+    result["assemblyResolutionEdges"] = summarize_resolution(raw_menu_log)
 print(json.dumps(result, sort_keys=True))
