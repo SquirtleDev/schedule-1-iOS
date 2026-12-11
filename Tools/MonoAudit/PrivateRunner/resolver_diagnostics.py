@@ -33,7 +33,7 @@ SOURCE = re.compile(
 def approved_name(text, unknown):
     if not text:
         return unknown
-    identity = text.split(",", 1)[0].strip().replace("\\", "/").rsplit("/", 1)[-1]
+    identity = text.split(",", 1)[0].strip().rstrip(".").replace("\\", "/").rsplit("/", 1)[-1]
     return (name if (name := identity.removesuffix(".dll")) in ASSEMBLIES else unknown)
 
 
@@ -76,7 +76,7 @@ def summarize_resolution_context(log):
     found = Counter()
     exact = re.compile(
         r"(?<![\w.-])(?:" + "|".join(map(re.escape, sorted(ASSEMBLIES, key=len, reverse=True)))
-        + r")(?:\.dll)?(?![\w.-])"
+        + r")(?:\.dll)?(?![\w-]|\.[\w-])"
     )
     for index in matches:
         context = " ".join(lines[max(0, index - 2):index + 3])
