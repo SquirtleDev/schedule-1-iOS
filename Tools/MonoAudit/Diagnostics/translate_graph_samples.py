@@ -9,17 +9,21 @@ import struct
 import subprocess
 
 from UnityPy import load
+from UnityPy.enums import ShaderCompilerPlatform
 from UnityPy.helpers.CompressionHelper import decompress_lz4
 
 
-def stages(shader):
+def segments_by_platform(shader):
     data = bytes(shader.compressedBlob)
-    found = {}
     for offsets, stored, raw in zip(shader.offsets, shader.compressedLengths, shader.decompressedLengths):
-        for offset, compressed_size, size in zip(offsets, stored, raw):
-            if not compressed_size or not size:
-                continue
-            segment = decompress_lz4(data[offset:offset + compressed_size], size)
+        yield [decompress_lz4(data[offset:offset + count], size) if count and size else b""
+               for offset, count, size in zip(offsets, stored, raw)]
+
+
+def stages(shader):
+    found = {}
+    for segments in segments_by_platform(shader):
+        for segment in segments:
             for match in re.finditer(b"DXBC", segment):
                 begin = match.start()
                 if begin + 32 > len(segment):
@@ -40,6 +44,66 @@ def stages(shader):
                         found.setdefault(stage, segment[begin:begin + length])
                 if len(found) == 2:
                     return found
+    return found
+
+
+def unity_bindings(shader, bytecode, stage):
+    """Match a DXBC sample to original Unity pass, keyword and binding data."""
+    if list(shader.platforms) != [ShaderCompilerPlatform.kShaderCompPlatformD3D11]:
+        raise ValueError("Expected one Windows D3D11 shader program table.")
+    found = []
+    stage_name = {0: "Fragment", 1: "Vertex"}[stage]
+    for platform, segments in enumerate(segments_by_platform(shader)):
+        if not segments or len(segments[0]) < 4:
+            continue
+        table = segments[0]
+        count = struct.unpack_from("<I", table)[0]
+        if 4 + 12 * count > len(table):
+            raise ValueError("Unexpected Unity shader program table layout.")
+        matching = set()
+        entries = []
+        for index in range(count):
+            start, size, segment = struct.unpack_from("<III", table, 4 + 12 * index)
+            entries.append((start, size, segment))
+            if segment < len(segments) and start + size <= len(segments[segment]):
+                if bytecode in segments[segment][start:start + size]:
+                    matching.add(index)
+        for sub, subshader in enumerate(shader.m_ParsedForm.m_SubShaders):
+            for pass_index, shader_pass in enumerate(subshader.m_Passes):
+                indexed_names = {index: name for name, index in shader_pass.m_NameIndices}
+                program = getattr(shader_pass, "prog" + stage_name)
+                variants = [(variant, None) for variant in program.m_SubPrograms]
+                parameter_groups = program.m_ParameterBlobIndices or []
+                for group_index, group in enumerate(program.m_PlayerSubPrograms or []):
+                    indices = parameter_groups[group_index] if group_index < len(parameter_groups) else []
+                    variants.extend((variant, indices[i] if i < len(indices) else None)
+                                    for i, variant in enumerate(group))
+                for variant, param_index in variants:
+                    if variant.m_BlobIndex not in matching:
+                        continue
+                    params = getattr(variant, "m_Parameters", None) or program.m_CommonParameters
+                    bindings = {}
+                    for kind in ("m_ConstantBufferBindings", "m_ConstantBuffers", "m_TextureParams", "m_Samplers"):
+                        bindings[kind] = [
+                            {
+                                "name": indexed_names.get(getattr(item, "m_NameIndex", None)),
+                                "slot": getattr(item, "m_Index", None),
+                            }
+                            for item in (getattr(params, kind, None) or [])
+                        ]
+                    record = {
+                        "platform": platform, "subshader": sub, "pass": pass_index,
+                        "stage": stage_name, "program": variant.m_BlobIndex,
+                        "keywords": getattr(variant, "m_KeywordIndices", None),
+                        "unityBindings": bindings,
+                    }
+                    if param_index is not None and 0 <= param_index < len(entries):
+                        start, size, segment = entries[param_index]
+                        if segment < len(segments) and start + size <= len(segments[segment]):
+                            record["variantParameterBlob"] = {
+                                "index": param_index, "segment": segment, "offset": start, "size": size
+                            }
+                    found.append(record)
     return found
 
 
@@ -67,11 +131,16 @@ def translate(data_root, inventory, menu_audit, output, compiler, cross):
             if entry.path_id not in ids or entry.type.name != "Shader":
                 continue
             index += 1
-            for stage, program in stages(entry.read()).items():
+            shader = entry.read()
+            for stage, program in stages(shader).items():
                 counters["sampled"] += 1
                 stem = output / f"{index}-{stage}"
                 dxbc = stem.with_suffix(".dxbc")
                 dxbc.write_bytes(program)
+                bindings = unity_bindings(shader, program, stage)
+                if bindings:
+                    counters["unityBoundSamples"] += 1
+                    stem.with_suffix(".bindings.json").write_text(json.dumps(bindings, indent=2) + "\n")
                 spirv = stem.with_suffix(".spv")
                 if not run([compiler, "-x", "dxbc-tpf", "-b", "spirv-binary", "-o", spirv, dxbc],
                            stem.with_suffix(".dxbc.log")):
@@ -107,4 +176,5 @@ if __name__ == "__main__":
     results, expected = translate(args.game_data, args.shader_inventory, args.menu_shader_audit,
                                   args.private_output, args.compiler, args.cross)
     print(json.dumps(results, sort_keys=True))
-    raise SystemExit(0 if all(results.get(stage) == expected for stage in ("sampled", "spirv", "metal", "hlsl")) else 1)
+    required = ("sampled", "unityBoundSamples", "spirv", "metal", "hlsl")
+    raise SystemExit(0 if all(results.get(stage) == expected for stage in required) else 1)
