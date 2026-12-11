@@ -42,8 +42,6 @@ public static class ImportOriginalMenu
         PlayerSettings.iOS.buildNumber = "1";
         PlayerSettings.iOS.targetOSVersionString = "16.0";
         PlayerSettings.SetScriptingBackend(BuildTargetGroup.iOS, ScriptingImplementation.IL2CPP);
-        PlayerSettings.SetApiCompatibilityLevel(NamedBuildTarget.iOS, ApiCompatibilityLevel.NET_Standard);
-        Debug.Log("PRIVATE_MENU_IOS_NET_STANDARD");
         PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.iOS, false);
         PlayerSettings.SetGraphicsAPIs(BuildTarget.iOS, new[] { GraphicsDeviceType.Metal });
         PlayerSettings.SetArchitecture(BuildTargetGroup.iOS, 1);
