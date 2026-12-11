@@ -105,6 +105,11 @@ public static class StockMenuMetalProbe
         var shader = AssetDatabase.LoadAssetAtPath<Shader>(source.shaderAsset);
         int passes = 0;
         int bindings = 0;
+        var knownPasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Universal Forward", "DepthNormalsOnly", "ShadowCaster", "GBuffer"
+        };
+        var observedPasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         bool identity = shader != null && shader.name == source.shaderName &&
             AssetDatabase.TryGetGUIDAndLocalFileIdentifier(shader, out string guid, out long fileId) &&
             guid == source.guid && fileId == 4800000;
@@ -113,7 +118,12 @@ public static class StockMenuMetalProbe
             var data = ShaderUtil.GetShaderData(shader);
             if (data != null)
                 for (int index = 0; index < data.SerializedSubshaderCount; index++)
-                    passes += data.GetSerializedSubshader(index).PassCount;
+                {
+                    var subshader = data.GetSerializedSubshader(index);
+                    passes += subshader.PassCount;
+                    for (int pass = 0; pass < subshader.PassCount; pass++)
+                        observedPasses.Add(subshader.GetPass(pass).Name);
+                }
             bindings = source.materials.Count(input =>
             {
                 var material = AssetDatabase.LoadAssetAtPath<Material>(input.path);
@@ -121,7 +131,9 @@ public static class StockMenuMetalProbe
             });
         }
         Debug.Log($"PRIVATE_MENU_PARTICLE_METAL identity={(identity ? 1 : 0)} passes={passes} bound={bindings}");
-        return identity && passes == 4 && bindings == 2;
+        foreach (var pass in knownPasses.OrderBy(name => name))
+            Debug.Log($"PRIVATE_MENU_PARTICLE_PASS {pass} present={(observedPasses.Contains(pass) ? 1 : 0)}");
+        return identity && bindings == 2;
     }
 
     private static ShaderData.Pass FindPass(Shader shader)

@@ -97,4 +97,10 @@ if raw_menu_log:
     particle = re.findall(r"PRIVATE_MENU_PARTICLE_METAL identity=(0|1) passes=(\d+) bound=(\d+)", raw_menu_log)
     if particle:
         result["particleMetal"] = dict(zip(("identity", "passes", "bound"), map(int, particle[-1])))
+    particle_passes = re.findall(
+        r"PRIVATE_MENU_PARTICLE_PASS (Universal Forward|DepthNormalsOnly|ShadowCaster|GBuffer) present=(0|1)",
+        raw_menu_log,
+    )
+    if particle_passes:
+        result["particlePasses"] = {name: present == "1" for name, present in particle_passes}
 print(json.dumps(result, sort_keys=True))

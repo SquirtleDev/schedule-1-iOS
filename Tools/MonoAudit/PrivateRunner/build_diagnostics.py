@@ -71,6 +71,15 @@ EXCEPTION_NAMES = re.compile(r"\b(?:System\.)?(NullReferenceException|InvalidOpe
                              r"PlatformNotSupportedException|NotSupportedException|ArgumentException|"
                              r"FileNotFoundException|DllNotFoundException|EntryPointNotFoundException|"
                              r"TypeLoadException|BuildFailedException|IOException)\b")
+NATIVE_TARGET = re.compile(
+    r"\bunsupported platform:\s+couldn't get group name for target\s+(-?\d{1,3})(?!\d)",
+    re.IGNORECASE,
+)
+# Unity 2022.3 BuildTarget enum. Unrecognized IDs are retained as numbers.
+UNITY_TARGETS = {-2: "NoTarget", 2: "StandaloneOSX", 3: "StandaloneOSXUniversal",
+                 4: "StandaloneOSXIntel", 5: "StandaloneWindows", 9: "iOS", 13: "Android",
+                 17: "StandaloneLinux", 19: "StandaloneWindows64", 20: "WebGL",
+                 21: "WSAPlayer", 24: "StandaloneLinux64", 27: "StandaloneOSXIntel64", 37: "tvOS"}
 
 
 def platform_name(token):
@@ -99,7 +108,22 @@ def platform_diagnostics(records, editor_log):
         finding = findings.setdefault(key, {"platform": key[0], "target": key[1], "frames": [],
                                            "exceptions": [], "buildSteps": []})
         finding["inEditorLog"] = True
-    return list(findings.values())[:12]
+    native = {}
+    for message, stack, step in [*records, (editor_log, "", "")]:
+        for match in NATIVE_TARGET.finditer(message):
+            target_id = int(match[1])
+            finding = native.setdefault(target_id, {
+                "source": "Unity Editor GetBuildTargetGroupName",
+                "diagnostic": "couldn't get group name for target",
+                "targetId": target_id, "target": UNITY_TARGETS.get(target_id, "[unknown]"),
+                "frames": [], "buildSteps": [],
+            })
+            for field, values in (("frames", PUBLIC_FRAME.findall(stack)),
+                                  ("buildSteps", [message_shape(step)] if step else [])):
+                for value in values:
+                    if value not in finding[field] and len(finding[field]) < 12:
+                        finding[field].append(value)
+    return [*native.values(), *findings.values()][:12]
 ENGINE_FILES = {
     "ProjectSettings.asset", "EditorBuildSettings.asset", "GraphicsSettings.asset",
     "QualitySettings.asset", "ProjectVersion.txt", "globalgamemanagers", "globalgamemanagers.assets",
