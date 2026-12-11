@@ -237,3 +237,23 @@ A standalone iOS entitlement would need a publisher-issued iOS entitlement or a 
 The first attempt of `48878857293` ended before checkout because GitHub could not assign a hosted macOS ARM64 runner. Attempt 2 retries the same commit. Static calls to Unity's native group-name routine include quality settings, texture importer settings, and Editor build target selection. The recovered project lists four quality levels, with a valid iPhone default index of 2, alongside legacy platform names and obsolete defaults that point past the available levels. Treat these as diagnosis candidates until the hosted log identifies the target and phase.
 
 For the publisher integration, the original save manager and platform user ID access both call SteamManager.Initialized. A Steam-client-free startup must supply the publisher-approved entitlement and stable player identifier used by save initialization. It must also handle Steam-only calls reached from the menu, such as lobby and poll initialization, according to the publisher's iOS design.
+
+### Attempt 2 of 48878857293 (status check, 2026-12-12)
+
+GitHub reports attempt 2, job `150324205144`, completed with **failure**. Checkout, archive verification, and Editor/iOS module/AssetRipper installation succeeded. The step "Activate Unity and run the isolated private Editor and Xcode pipeline" failed. The allowlisted diagnostic report and staging cleanup steps both succeeded. This session could not read the job log because log access was not approved. As a result, the numeric build target, the emitting phase, and the per-pass particle report are **still unverified**. Next step: `gh run view 48878857293 --attempt 2 --job 150324205144 --log` and read the `unsupportedPlatforms` and particle pass entries from "Report allowlisted diagnostics".
+
+The particle pass is unconfirmed. Hypothesis, unverified: GBuffer is the pass most likely to be dropped on iOS Metal because its variants need MRT4, compute, random-write, and MSAA texture samples together. Confirm this from the probe's per-pass identities before acting on it.
+
+The local decoder in `build_diagnostics.py` now maps the remaining Unity 2022.3 `BuildTarget` IDs (25, 31, 33, 38–46). It also flags `obsoleteOrModuleTarget` for obsolete or module-gated IDs. Hypothesis, unverified: the native group-name error comes from a legacy per-platform entry such as an obsolete standalone ID or a console ID in quality or texture-importer settings. This edit has not been executed locally because running it was not approved. Run the synthetic filter tests before the next hosted retry.
+
+### Attempt 2 log reviewed (2026-12-12)
+
+Verified from the job log: the allowlisted report shows `normalizedMessages` containing "unsupported platform [detail] for target [detail]" once, but `unsupportedPlatforms` was empty. Neither decoder regex matched the real line. The native pattern accepted only an ASCII apostrophe and target IDs of up to 3 digits, and the generic pattern accepted only single-token platform names. `out.log` was absent, so the Editor-log pass had nothing to scan. The numeric target is therefore still unknown.
+
+The particle probe reported `passes=3`, but by name only `DepthNormalsOnly` was present (Universal Forward, ShadowCaster and GBuffer were all false). Reconstruction probably renamed two of the passes, so name matching cannot tell which of the four is missing. The GBuffer hypothesis remains unverified.
+
+Local fixes (uncommitted):
+- `build_diagnostics.py`: the native pattern accepts `'`, `’` or a backtick and target IDs of up to 6 digits. A loose fallback keeps only allowlisted platform names and bare integers from any other "unsupported platform … for target …" line. Checked against synthetic inputs: path text is dropped.
+- `StockMenuMetalProbe.cs` / `report_hosted.py`: per-pass `LightMode` tags are logged against an allowlist and reported as `particleLightModes`. These tags identify the pass role regardless of name. The C# has not been compiled locally.
+
+Next: run the private workflow again on these changes, then read `unsupportedPlatforms[*].targetIds` and `particleLightModes`.

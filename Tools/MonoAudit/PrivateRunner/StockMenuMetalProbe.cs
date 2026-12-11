@@ -133,6 +133,23 @@ public static class StockMenuMetalProbe
         Debug.Log($"PRIVATE_MENU_PARTICLE_METAL identity={(identity ? 1 : 0)} passes={passes} bound={bindings}");
         foreach (var pass in knownPasses.OrderBy(name => name))
             Debug.Log($"PRIVATE_MENU_PARTICLE_PASS {pass} present={(observedPasses.Contains(pass) ? 1 : 0)}");
+        if (identity)
+        {
+            // Pass names can change during reconstruction; the LightMode tag identifies the pass role.
+            var knownModes = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "UniversalForward", "DepthNormalsOnly", "DepthNormals", "ShadowCaster", "UniversalGBuffer",
+                "DepthOnly", "Meta", "SRPDefaultUnlit", "Universal2D", "UniversalForwardOnly"
+            };
+            var lightMode = new UnityEngine.Rendering.ShaderTagId("LightMode");
+            for (int pass = 0; pass < shader.passCount; pass++)
+            {
+                string mode = shader.FindPassTagValue(pass, lightMode).name;
+                if (string.IsNullOrEmpty(mode)) mode = "[none]";
+                else if (!knownModes.Contains(mode)) mode = "[other]";
+                Debug.Log($"PRIVATE_MENU_PARTICLE_LIGHTMODE index={pass} mode={mode}");
+            }
+        }
         return identity && bindings == 2;
     }
 

@@ -103,4 +103,7 @@ if raw_menu_log:
     )
     if particle_passes:
         result["particlePasses"] = {name: present == "1" for name, present in particle_passes}
+    light_modes = re.findall(r"PRIVATE_MENU_PARTICLE_LIGHTMODE index=(\d{1,2}) mode=(\[none\]|\[other\]|[A-Za-z0-9]{1,32})", raw_menu_log)
+    if light_modes:
+        result["particleLightModes"] = {index: mode for index, mode in light_modes}
 print(json.dumps(result, sort_keys=True))

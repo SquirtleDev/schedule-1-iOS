@@ -56,6 +56,11 @@ PLATFORM_NAMES = (
     "ARM", "ARM64", "ARM64e", "x86", "x64", "x86_64", "AARCH64",
     "device", "simulator", "Metal", "Direct3D11", "Direct3D12", "Vulkan", "OpenGLCore",
 )
+# Fallback for multi-word or unusual tokens: keep only allowlisted names and bare integers.
+UNSUPPORTED_LOOSE = re.compile(
+    r"\bunsupported platform\b(?P<platform>[^\r\n]{0,80}?)\bfor\s+(?:build\s+)?target\b(?P<target>[^\r\n]{0,40})",
+    re.IGNORECASE,
+)
 UNSUPPORTED_PLATFORM = re.compile(
     r"\bunsupported platform\s*[:=]?\s*['\"`\[]?(?P<platform>[\w.-]+)['\"`\]]?"
     r"\s+for\s+(?:build\s+)?target\s*[:=]?\s*['\"`\[]?(?P<target>[\w.-]+)",
@@ -72,14 +77,20 @@ EXCEPTION_NAMES = re.compile(r"\b(?:System\.)?(NullReferenceException|InvalidOpe
                              r"FileNotFoundException|DllNotFoundException|EntryPointNotFoundException|"
                              r"TypeLoadException|BuildFailedException|IOException)\b")
 NATIVE_TARGET = re.compile(
-    r"\bunsupported platform:\s+couldn't get group name for target\s+(-?\d{1,3})(?!\d)",
+    r"\bunsupported platform:\s*couldn[\u2019'`]?t get group name for target\s*[:=]?\s*(-?\d{1,6})(?!\d)",
     re.IGNORECASE,
 )
 # Unity 2022.3 BuildTarget enum. Unrecognized IDs are retained as numbers.
 UNITY_TARGETS = {-2: "NoTarget", 2: "StandaloneOSX", 3: "StandaloneOSXUniversal",
                  4: "StandaloneOSXIntel", 5: "StandaloneWindows", 9: "iOS", 13: "Android",
                  17: "StandaloneLinux", 19: "StandaloneWindows64", 20: "WebGL",
-                 21: "WSAPlayer", 24: "StandaloneLinux64", 27: "StandaloneOSXIntel64", 37: "tvOS"}
+                 21: "WSAPlayer", 24: "StandaloneLinux64", 25: "StandaloneLinuxUniversal",
+                 27: "StandaloneOSXIntel64", 31: "PS4", 33: "XboxOne", 37: "tvOS", 38: "Switch",
+                 39: "Lumin", 40: "Stadia", 41: "LinuxHeadlessSimulation", 42: "GameCoreXboxSeries",
+                 43: "GameCoreXboxOne", 44: "PS5", 45: "EmbeddedLinux", 46: "QNX"}
+# Obsolete or console IDs lack a group in an Editor without that module, so they are diagnosis
+# candidates for "couldn't get group name" (e.g. legacy per-platform quality/importer entries).
+NO_GROUP_CANDIDATES = {3, 4, 17, 25, 27, 31, 33, 38, 39, 40, 42, 43, 44, 45, 46}
 
 
 def platform_name(token):
@@ -116,6 +127,7 @@ def platform_diagnostics(records, editor_log):
                 "source": "Unity Editor GetBuildTargetGroupName",
                 "diagnostic": "couldn't get group name for target",
                 "targetId": target_id, "target": UNITY_TARGETS.get(target_id, "[unknown]"),
+                "obsoleteOrModuleTarget": target_id in NO_GROUP_CANDIDATES,
                 "frames": [], "buildSteps": [],
             })
             for field, values in (("frames", PUBLIC_FRAME.findall(stack)),
@@ -123,6 +135,28 @@ def platform_diagnostics(records, editor_log):
                 for value in values:
                     if value not in finding[field] and len(finding[field]) < 12:
                         finding[field].append(value)
+    if not native and not findings:
+        for message, stack, step in [*records, (editor_log, "", "")]:
+            for match in UNSUPPORTED_LOOSE.finditer(message):
+                def allowlisted(text):
+                    names = [platform_name(t) for t in re.findall(r"[A-Za-z][\w.]*", text)]
+                    return [n for n in names if n != "[detail]"][:4]
+                numbers = [int(n) for n in re.findall(r"(?<![\w.])-?\d{1,6}(?![\w.])", match["target"])][:2]
+                key = ("loose", tuple(allowlisted(match["platform"])), tuple(allowlisted(match["target"])),
+                       tuple(numbers))
+                finding = findings.setdefault(key, {
+                    "source": "unparsed unsupported-platform message",
+                    "platformTokens": list(key[1]), "targetTokens": list(key[2]),
+                    "targetIds": numbers,
+                    "targetNames": [UNITY_TARGETS.get(n, "[unknown]") for n in numbers],
+                    "nonAsciiApostrophe": "\u2019" in match[0],
+                    "frames": [], "buildSteps": [],
+                })
+                for field, values in (("frames", PUBLIC_FRAME.findall(stack)),
+                                      ("buildSteps", [message_shape(step)] if step else [])):
+                    for value in values:
+                        if value not in finding[field] and len(finding[field]) < 12:
+                            finding[field].append(value)
     return [*native.values(), *findings.values()][:12]
 ENGINE_FILES = {
     "ProjectSettings.asset", "EditorBuildSettings.asset", "GraphicsSettings.asset",
