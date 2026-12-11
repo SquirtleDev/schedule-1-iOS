@@ -1,0 +1,67 @@
+"""Inspect source-backed Metal shader records in the official Unity iOS module."""
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import struct
+
+from UnityPy import load
+from UnityPy.enums import ShaderCompilerPlatform
+
+from translate_graph_samples import program_entries, segments_by_platform
+
+
+def source_record(record):
+    version, gpu_type, _, _, _, _, keywords = struct.unpack_from("<7I", record)
+    if version != 202012090 or gpu_type not in (23, 24):
+        raise ValueError("Unexpected Metal shader stage version or type.")
+    offset = 28
+    if keywords > (len(record) - offset) // 4:
+        raise ValueError("Invalid shader keyword count.")
+    for _ in range(keywords):
+        size, = struct.unpack_from("<I", record, offset)
+        offset += 4 + ((size + 3) & ~3)
+    length, = struct.unpack_from("<I", record, offset)
+    offset += 4
+    if length < 60 or offset + length > len(record):
+        raise ValueError("Invalid Metal program payload bounds.")
+    payload = record[offset:offset + length]
+    magic, entrypoint, encoding, source = struct.unpack_from("<4I", payload)
+    if (magic, entrypoint, encoding, source) != (0xF00DCAFE, 48, 6, 60):
+        raise ValueError("Unexpected Metal program payload header.")
+    if payload[entrypoint:source] != b"xlatMtlMain\x00":
+        raise ValueError("Unexpected Metal program entry point.")
+    return gpu_type, payload[source:].decode("utf-8"), len(record) - offset - length
+
+
+def audit(resources):
+    counts = Counter()
+    for entry in load(str(resources)).objects:
+        if entry.type.name != "Shader":
+            continue
+        shader = entry.read()
+        for platform, segments in zip(shader.platforms, segments_by_platform(shader)):
+            if platform != ShaderCompilerPlatform.kShaderCompPlatformMetal:
+                continue
+            counts["stockMetalShaders"] += 1
+            for offset, size, segment in program_entries(segments):
+                raw = segments[segment][offset:offset + size]
+                if b"metal_stdlib" not in raw:
+                    counts["otherMetalRecords"] += 1
+                    continue
+                stage, source, trailing = source_record(raw)
+                counts["stockMetalSourceStages"] += 1
+                counts["stockMetalVertex" if stage == 23 else "stockMetalFragment"] += 1
+                counts["sourceStagesWithTrailer"] += trailing > 0
+                if "#include <metal_stdlib>" not in source:
+                    raise ValueError("Expected Metal source in the observed program record.")
+    return counts
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("ios_default_resources", type=Path)
+    args = parser.parse_args()
+    counts = audit(args.ios_default_resources)
+    print(json.dumps(counts, sort_keys=True))
+    raise SystemExit(0 if counts["stockMetalSourceStages"] else 1)
