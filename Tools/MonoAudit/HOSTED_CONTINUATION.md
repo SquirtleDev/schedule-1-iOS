@@ -144,6 +144,8 @@ Compiled the bridge and rewriter on Unity 2022.3.62f2's Linux toolchain. Compare
 
 The six remaining menu shaders contain 599 vertex and fragment program occurrences, representing 351 unique DXBC programs (55 vertex and 296 fragment). All 351 translated to SPIR-V with original D3D register indices, HLSL, and iOS-targeted MSL source. All 351 HLSL outputs compiled with DXC to validated DXIL containers. This expands the program translation coverage and does not add ShaderLab assets, bind the other 11 original materials in Unity, or establish Metal rendering parity. Use the original graph sources, generated shader source with original pass settings, or a fully verified binary-to-source import path to reach those tests. One issue in the binary-to-source route is that the stock Unity HLSLcc Metal backend fails on these stripped D3D11 samples without their original D3D reflection. The SPIR-V route carries register declarations but still needs Unity-named, typed buffer members, platform-appropriate pass state and verified vertex/fragment linkage.
 
+The public Unity HLSLcc backend at revision `3ea1fcd6bd0ac445bc078de0bf32f0950188577b` exited with a fault on all 12 raw stripped samples. An isolated bridge rebuilt the SM4 reflection table for the original Particle Shader's default vertex/fragment pair from recovered shared metadata, without changing its instruction or signature chunks. Both stages then emitted named Metal source and the two fragment varyings matched the paired vertex outputs. The emitted buffer structs pack members according to Metal reflection, so their sizes and offsets must be reconciled before use with the Unity material. Metal SDK compilation and Unity import of this generated pair remain open. Keep the MIT and BSD notices when redistributing HLSLcc.
+
 ```sh
 stage=/tmp/schedule-mono-private
 tools="$stage/shader-compiler-tools"
@@ -153,6 +155,21 @@ LD_LIBRARY_PATH="$tools/root/usr/lib/x86_64-linux-gnu" /tmp/hollow-review-venv/b
   "$stage/menu-shader-identity-audit.json" "$stage/next-private-graph-all-programs" \
   --register-mapper "$tools/map-dxbc-registers" \
   --cross "$tools/root/usr/bin/spirv-cross" --dxc "$tools/dxc/bin/dxc"
+```
+
+To reproduce the HLSLcc pair, unpack the pinned HLSLcc source outside Git and point `hlslcc` at that directory.
+
+```sh
+diagnostics="$PWD/Tools/MonoAudit/Diagnostics"
+(
+  cd "$hlslcc"
+  c++ -std=c++11 -O1 -I. -Iinclude -Isrc -Isrc/cbstring -Isrc/internal_includes \
+    "$diagnostics/hlslcc_metal_probe.cpp" src/*.cpp src/cbstring/*.c -o menu-metal-probe
+)
+/tmp/hollow-review-venv/bin/python -B "$diagnostics/probe_graph_metal_reflection.py" \
+  "$stage/extracted/Schedule I/Schedule I_Data" "$stage/shader-identities.json" \
+  "$stage/menu-shader-identity-audit.json" "$stage/next-private-graph-reflection-proof" \
+  --hlslcc "$hlslcc/menu-metal-probe" --shader 'Shader Graphs/Particle Shader'
 ```
 
 ### Publisher-supported iOS startup
