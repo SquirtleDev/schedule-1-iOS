@@ -133,3 +133,30 @@ gh run view 48681793187 --json conclusion,jobs,url
 The version 202012090 parameter reader now consumes all 336 distinct vertex and fragment parameter blobs referenced by the six original menu graphs, including 120 with struct records. It keeps unverified numeric fields raw. Compared the shared and decoded per-variant bindings against register-preserving SPIR-V reflection for the 12 sampled stages. All 27 matched Unity variants cover every reflected constant-buffer, texture and sampler register. The reader rejected 1,344 deliberately malformed copies. Rebuilding the sampled SPIR-V with the register mapper produced byte-identical binaries to the previous register-preserving samples.
 
 These checks verify the observed record boundaries and register coverage. They do not validate constant-buffer member semantics, sampler state, pass render state, complete program coverage or the appearance of a Unity material. The next shader step is a private Unity import and rendered comparison of one complete original custom pass, with the original graph sources or an authorized build that supplies the graphics inputs where available. No original shader blobs, decoded metadata, translated source or compiled samples are in Git.
+
+### Save picker adaptation and subsequent export
+
+Commit `5a2e00a` adapts the hash-pinned Windows gameplay DLL in a fresh private recovery. The updated import button passes the selected ZIP to its original extraction and menu continuation. Export invokes the original ZIP method and presents that archive through Apple's document picker. Unity script identities, serialized fields and original ZIP methods are preserved. The desktop SFB panel methods are unsupported in this iOS build, including the separate development log exporter. Steam initialization, authentication and ownership code remain intact.
+
+Compiled the bridge and rewriter on Unity 2022.3.62f2's Linux toolchain. Compared 28,347 methods outside the modified file-dialog surface against the original and verified the new gameplay DLL has no Windows Forms, Ookii or user32 reference. Ran the original ZIP exporter from the adapted assembly and verified the archive's original root convention and fixture bytes. This test did not invoke UIKit or simulate importing a save in the original running menu. [48804755460](https://github.com/dracomain64n63-maker/schedule-1-iOS/actions/runs/48804755460), job `150051989204`, is the first hosted build with the picker. It compiles the Objective-C++ source for ARM64 using the iPhoneOS SDK, then attempts Unity export and unsigned Xcode linking. The workflow still deletes staging and publishes no game artifacts.
+
+### Complete custom menu program translation audit
+
+The six remaining menu shaders contain 599 vertex and fragment program occurrences, representing 351 unique DXBC programs (55 vertex and 296 fragment). All 351 translated to SPIR-V with original D3D register indices, HLSL, and iOS-targeted MSL source. All 351 HLSL outputs compiled with DXC to validated DXIL containers. This expands the program translation coverage and does not add ShaderLab assets, bind the other 11 original materials in Unity, or establish Metal rendering parity. Use the original graph sources, generated shader source with original pass settings, or a fully verified binary-to-source import path to reach those tests. One issue in the binary-to-source route is that the stock Unity HLSLcc Metal backend fails on these stripped D3D11 samples without their original D3D reflection. The SPIR-V route carries register declarations but still needs Unity-named, typed buffer members, platform-appropriate pass state and verified vertex/fragment linkage.
+
+```sh
+stage=/tmp/schedule-mono-private
+tools="$stage/shader-compiler-tools"
+LD_LIBRARY_PATH="$tools/root/usr/lib/x86_64-linux-gnu" /tmp/hollow-review-venv/bin/python -B \
+  Tools/MonoAudit/Diagnostics/audit_graph_programs.py \
+  "$stage/extracted/Schedule I/Schedule I_Data" "$stage/shader-identities.json" \
+  "$stage/menu-shader-identity-audit.json" "$stage/next-private-graph-all-programs" \
+  --register-mapper "$tools/map-dxbc-registers" \
+  --cross "$tools/root/usr/bin/spirv-cross" --dxc "$tools/dxc/bin/dxc"
+```
+
+### Publisher-supported iOS startup
+
+The current Steamworks API startup relies on a supported Steam client, a matching App ID and a licensed account. Valve documents the Intel and ARM variants of its **macOS** library. That documented Mac binary is not an iPhoneOS library. Keep the original startup and ticket calls until there is an authorized platform integration. [Steamworks API setup](https://partner.steamgames.com/doc/sdk/api)
+
+Valve documents a separate browser path using Steam OpenID for user identity and `ISteamUser/CheckAppOwnership` from a secure server for the game's license. This endpoint requires the game's publisher API key. An iOS client could use `ASWebAuthenticationSession` to open the publisher's login flow, verify a first-party session with the publisher's backend, and receive the publisher's boot decision. This requires the developer's approval and infrastructure. No publisher key belongs in the client, archive, GitHub workflow, or chat. Store distribution also requires the publisher to review Apple's platform and purchase rules for the distribution channel. [Valve authentication guide](https://partner.steamgames.com/doc/features/auth) · [Ownership endpoint requirements](https://partner.steamgames.com/doc/webapi/ISteamUser#CheckAppOwnership) · [Apple review guidelines](https://developer.apple.com/app-store/review/guidelines/#payments)

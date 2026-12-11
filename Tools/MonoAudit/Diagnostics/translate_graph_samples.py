@@ -22,8 +22,7 @@ def segments_by_platform(shader):
                for offset, count, size in zip(offsets, stored, raw)]
 
 
-def stages(shader):
-    found = {}
+def dxbc_programs(shader):
     for segments in segments_by_platform(shader):
         for segment in segments:
             for match in re.finditer(b"DXBC", segment):
@@ -42,10 +41,17 @@ def stages(shader):
                     if kind not in (b"SHDR", b"SHEX"):
                         continue
                     stage = struct.unpack_from("<I", segment, begin + offset + 8)[0] >> 16
-                    if stage in (0, 1):
-                        found.setdefault(stage, segment[begin:begin + length])
-                if len(found) == 2:
-                    return found
+                    yield stage, segment[begin:begin + length]
+                    break
+
+
+def stages(shader):
+    found = {}
+    for stage, code in dxbc_programs(shader):
+        if stage in (0, 1):
+            found.setdefault(stage, code)
+        if len(found) == 2:
+            break
     return found
 
 
@@ -151,10 +157,7 @@ def unity_bindings(shader, bytecode, stage):
     return found
 
 
-def translate(data_root, inventory, menu_audit, output, compiler, cross, audit_all_parameters=False):
-    output = output.resolve()
-    if any((parent / ".git").exists() for parent in (output, *output.parents)):
-        raise ValueError("Keep original and translated shader programs outside Git.")
+def original_menu_graphs(data_root, inventory, menu_audit):
     menu = json.loads(menu_audit.read_text())["privateShaderCounts"]
     wanted = {name for name in menu if name.startswith("Shader Graphs/")}
     matching = defaultdict(set)
@@ -163,47 +166,61 @@ def translate(data_root, inventory, menu_audit, output, compiler, cross, audit_a
             matching[shader["file"]].add(shader["pathId"])
     if sum(map(len, matching.values())) != len(wanted) or not wanted:
         raise ValueError("The input inventory does not identify each original menu graph uniquely.")
-    output.mkdir(mode=0o700)
-    counters = Counter()
-    index = 0
     for asset_file, ids in matching.items():
         filename = data_root / asset_file
         if filename.resolve().parent != data_root.resolve():
             raise ValueError("Unexpected shader data path.")
         assets = load(str(filename))
+        found = set()
         for entry in assets.objects:
-            if entry.path_id not in ids or entry.type.name != "Shader":
+            if entry.path_id in ids and entry.type.name == "Shader":
+                found.add(entry.path_id)
+                yield entry.read()
+        if found != ids:
+            raise ValueError("A selected original shader was not found in its serialized file.")
+
+
+def private_output(directory):
+    directory = directory.resolve()
+    if any((parent / ".git").exists() for parent in (directory, *directory.parents)):
+        raise ValueError("Keep original and translated shader programs outside Git.")
+    directory.mkdir(mode=0o700)
+    return directory
+
+
+def translate(data_root, inventory, menu_audit, output, compiler, cross, audit_all_parameters=False):
+    output = private_output(output)
+    counters = Counter()
+    for index, shader in enumerate(original_menu_graphs(data_root, inventory, menu_audit), 1):
+        counters["originalGraphs"] = index
+        if audit_all_parameters:
+            counters.update(audit_parameter_blobs(shader))
+        for stage, program in stages(shader).items():
+            counters["sampled"] += 1
+            stem = output / f"{index}-{stage}"
+            dxbc = stem.with_suffix(".dxbc")
+            dxbc.write_bytes(program)
+            bindings = unity_bindings(shader, program, stage)
+            if bindings:
+                counters["unityBoundSamples"] += 1
+                stem.with_suffix(".bindings.json").write_text(json.dumps(bindings, indent=2) + "\n")
+            if any("variantParameters" in record for record in bindings):
+                counters["variantParameterSamples"] += 1
+            spirv = stem.with_suffix(".spv")
+            if not run([compiler, "-x", "dxbc-tpf", "-b", "spirv-binary", "-o", spirv, dxbc],
+                       stem.with_suffix(".dxbc.log")):
                 continue
-            index += 1
-            shader = entry.read()
-            if audit_all_parameters:
-                counters.update(audit_parameter_blobs(shader))
-            for stage, program in stages(shader).items():
-                counters["sampled"] += 1
-                stem = output / f"{index}-{stage}"
-                dxbc = stem.with_suffix(".dxbc")
-                dxbc.write_bytes(program)
-                bindings = unity_bindings(shader, program, stage)
-                if bindings:
-                    counters["unityBoundSamples"] += 1
-                    stem.with_suffix(".bindings.json").write_text(json.dumps(bindings, indent=2) + "\n")
-                if any("variantParameters" in record for record in bindings):
-                    counters["variantParameterSamples"] += 1
-                spirv = stem.with_suffix(".spv")
-                if not run([compiler, "-x", "dxbc-tpf", "-b", "spirv-binary", "-o", spirv, dxbc],
-                           stem.with_suffix(".dxbc.log")):
-                    continue
-                if not spirv.is_file() or spirv.read_bytes()[:4] != b"\x03\x02\x23\x07":
-                    continue
-                counters["spirv"] += 1
-                for suffix, args in ((".metal", ("--msl", "--msl-ios")), (".hlsl", ("--hlsl", "--shader-model", "50"))):
-                    target = stem.with_suffix(suffix)
-                    if run([cross, spirv, *args, "--output", target], stem.with_suffix(suffix + ".log")):
-                        if target.is_file() and target.stat().st_size:
-                            counters[suffix[1:]] += 1
-    result = {"originalGraphs": index, **counters}
+            if not spirv.is_file() or spirv.read_bytes()[:4] != b"\x03\x02\x23\x07":
+                continue
+            counters["spirv"] += 1
+            for suffix, args in ((".metal", ("--msl", "--msl-ios")), (".hlsl", ("--hlsl", "--shader-model", "50"))):
+                target = stem.with_suffix(suffix)
+                if run([cross, spirv, *args, "--output", target], stem.with_suffix(suffix + ".log")):
+                    if target.is_file() and target.stat().st_size:
+                        counters[suffix[1:]] += 1
+    result = dict(counters)
     (output / "result.json").write_text(json.dumps(result, indent=2) + "\n")
-    return result, len(wanted) * 2
+    return result, result["originalGraphs"] * 2
 
 
 def run(command, log):
