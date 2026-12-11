@@ -11,6 +11,13 @@ using UnityEngine.Rendering;
 
 public static class ImportOriginalMenu
 {
+    [Serializable]
+    private sealed class BuildDiagnostic
+    {
+        public string kind;
+        public string message;
+    }
+
     public static void Run()
     {
         if (Application.unityVersion != "2022.3.62f2" ||
@@ -47,13 +54,14 @@ public static class ImportOriginalMenu
         PlayerSettings.SetGraphicsAPIs(BuildTarget.iOS, new[] { GraphicsDeviceType.Metal });
         PlayerSettings.SetArchitecture(BuildTargetGroup.iOS, 1);
         Debug.Log("PRIVATE_MENU_XCODE_EXPORT_STARTED");
-        var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+        var options = new BuildPlayerOptions
         {
             scenes = new[] { menu },
             target = BuildTarget.iOS,
             locationPathName = output,
             options = BuildOptions.StrictMode
-        });
+        };
+        var report = BuildWithPrivateDiagnostics(options);
         Debug.Log($"PRIVATE_MENU_BUILD_REPORT result={report.summary.result} errors={report.summary.totalErrors} warnings={report.summary.totalWarnings}");
         if (report.summary.result != BuildResult.Succeeded ||
             !File.Exists(Path.Combine(output, "Unity-iPhone.xcodeproj", "project.pbxproj")))
@@ -67,5 +75,47 @@ public static class ImportOriginalMenu
             project.WriteToFile(projectFile);
         }
         Debug.Log("PRIVATE_MENU_XCODE_EXPORT_COMPLETE");
+    }
+
+    private static BuildReport BuildWithPrivateDiagnostics(BuildPlayerOptions options)
+    {
+        var file = Path.Combine(Path.GetDirectoryName(options.locationPathName), "build-errors.jsonl");
+        var gate = new object();
+        using (var stream = new StreamWriter(file))
+        {
+            bool active = true;
+            void Write(string message, LogType kind)
+            {
+                if (kind != LogType.Error && kind != LogType.Exception && kind != LogType.Assert)
+                    return;
+                lock (gate)
+                {
+                    if (!active)
+                        return;
+                    stream.WriteLine(JsonUtility.ToJson(new BuildDiagnostic
+                    {
+                        kind = kind.ToString(),
+                        message = message
+                    }));
+                    stream.Flush();
+                }
+            }
+            Application.LogCallback capture = (message, _, kind) => Write(message, kind);
+            Application.logMessageReceivedThreaded += capture;
+            try
+            {
+                var report = BuildPipeline.BuildPlayer(options);
+                foreach (var step in report.steps)
+                foreach (var message in step.messages)
+                    Write(message.content, message.type);
+                return report;
+            }
+            finally
+            {
+                Application.logMessageReceivedThreaded -= capture;
+                lock (gate)
+                    active = false;
+            }
+        }
     }
 }

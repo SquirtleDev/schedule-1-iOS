@@ -8,6 +8,7 @@ import struct
 from UnityPy import load
 from UnityPy.enums import ShaderCompilerPlatform
 
+from shader_parameter_blob import read_variant_parameters
 from translate_graph_samples import program_entries, segments_by_platform
 
 
@@ -44,8 +45,24 @@ def audit(resources):
             if platform != ShaderCompilerPlatform.kShaderCompPlatformMetal:
                 continue
             counts["stockMetalShaders"] += 1
-            for offset, size, segment in program_entries(segments):
+            parameters = {
+                index
+                for subshader in shader.m_ParsedForm.m_SubShaders
+                for shader_pass in subshader.m_Passes
+                for program in (shader_pass.progVertex, shader_pass.progFragment)
+                for group in program.m_ParameterBlobIndices or ()
+                for index in group
+            }
+            entries = program_entries(segments)
+            if any(not 0 <= index < len(entries) for index in parameters):
+                raise ValueError("Parameter index outside the stock Metal program table.")
+            for index, (offset, size, segment) in enumerate(entries):
                 raw = segments[segment][offset:offset + size]
+                if index in parameters:
+                    record = read_variant_parameters(raw)
+                    counts["decodedStockMetalParameters"] += 1
+                    counts["stockMetalParametersWithTextures"] += bool(record["textures"])
+                    continue
                 if b"metal_stdlib" not in raw:
                     counts["otherMetalRecords"] += 1
                     continue

@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 
 from run_private import import_status
+from build_diagnostics import summarize_build_diagnostics
 from resolver_diagnostics import summarize_resolution, summarize_resolution_context
 
 entry = os.getenv("PRIVATE_JOB_DIR")
@@ -28,6 +29,7 @@ result = {
     "verifiedUnsignedIPhoneOSBinary": "Verified unsigned ARM64 iPhoneOS executable in private staging." in launch,
     "savePickerPatched": "PRIVATE_SAVE_PICKER_PATCHED import=1 export=1 desktopReferences=0" in launch,
     "savePickerNativeARM64Compiled": "PRIVATE_SAVE_PICKER_NATIVE_ARM64_COMPILED" in launch,
+    "buildDiagnostics": summarize_build_diagnostics(work / "build-errors.jsonl"),
 }
 if not result["savePickerPatched"]:
     result["savePickerCompilerCodes"] = sorted(set(re.findall(r"\berror (CS\d+)\b", launch)))
