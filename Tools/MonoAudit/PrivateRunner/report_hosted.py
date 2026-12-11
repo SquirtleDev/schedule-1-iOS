@@ -26,7 +26,16 @@ result = {
     "privateRunnerPreflightFailed": "Unity license or iOS module preflight failed." in launch,
     "spacePreflightFailed": bool(re.search(r"Keep at least \d+ GiB free", launch)),
     "verifiedUnsignedIPhoneOSBinary": "Verified unsigned ARM64 iPhoneOS executable in private staging." in launch,
+    "savePickerPatched": "PRIVATE_SAVE_PICKER_PATCHED import=1 export=1 desktopReferences=0" in launch,
+    "savePickerNativeARM64Compiled": "PRIVATE_SAVE_PICKER_NATIVE_ARM64_COMPILED" in launch,
 }
+if not result["savePickerPatched"]:
+    result["savePickerCompilerCodes"] = sorted(set(re.findall(r"\berror (CS\d+)\b", launch)))
+if result["savePickerPatched"] and not result["savePickerNativeARM64Compiled"]:
+    result["savePickerNativeDiagnostics"] = {
+        "sdkMissing": bool(re.search(r"unable to find utility|SDK .* cannot be located", launch, re.I)),
+        "compileErrors": len(re.findall(r"\berror:", launch)),
+    }
 if raw_menu_log:
     known = ("System.Windows.Forms", "UnityEngine.UI", "Unity.InputSystem", "Unity.TextMeshPro",
              "Unity.RenderPipelines.Universal", "Unity.Burst", "Steamworks", "Assembly-CSharp",

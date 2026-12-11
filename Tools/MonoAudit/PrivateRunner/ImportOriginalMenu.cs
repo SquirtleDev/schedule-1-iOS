@@ -4,6 +4,7 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
+using UnityEditor.iOS.Xcode;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -57,6 +58,14 @@ public static class ImportOriginalMenu
         if (report.summary.result != BuildResult.Succeeded ||
             !File.Exists(Path.Combine(output, "Unity-iPhone.xcodeproj", "project.pbxproj")))
             throw new BuildFailedException("Original menu iOS export failed: " + report.summary.result);
+        if (File.Exists(Path.Combine(Application.dataPath, "Plugins/iOS/ScheduleDocumentPicker.mm")))
+        {
+            var projectFile = PBXProject.GetPBXProjectPath(output);
+            var project = new PBXProject();
+            project.ReadFromFile(projectFile);
+            project.AddFrameworkToProject(project.GetUnityFrameworkTargetGuid(), "UniformTypeIdentifiers.framework", false);
+            project.WriteToFile(projectFile);
+        }
         Debug.Log("PRIVATE_MENU_XCODE_EXPORT_COMPLETE");
     }
 }

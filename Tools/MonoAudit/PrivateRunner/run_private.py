@@ -19,6 +19,7 @@ sys.path.insert(0, str(HERE.parent))
 from download_drive import OAUTH_FIELDS, download
 from stage_zip import stage
 from stage_stock_shaders import stage_stock_shaders
+from stage_save_picker import stage_save_picker
 
 FILE_ID = "1YqtJTMzScDC-lDoIZw-ZBUapVjQaTHOR"
 ARCHIVE_SHA = "fc95b4916156f89fc873637d361acac1650253921273f6a8a8211715a6e4d768"
@@ -140,9 +141,11 @@ def main():
     parser.add_argument("--check-stock-metal", action="store_true",
                         help="Test matching stock shader candidates in a freshly recovered private menu.")
     parser.add_argument("--link-ios", action="store_true", help="Attempt an unsigned Xcode build after import.")
+    parser.add_argument("--stage-ios-save-picker", action="store_true",
+                        help="Apply the tested save-picker adaptation to a fresh private recovery.")
     args = parser.parse_args()
-    if args.check_stock_metal and args.project:
-        parser.error("The stock shader experiment requires a fresh private recovery.")
+    if (args.check_stock_metal or args.stage_ios_save_picker) and args.project:
+        parser.error("Private overlays require a fresh recovery.")
     if sys.platform != "darwin":
         parser.error("Run on the authorized macOS host.")
     os.umask(0o077)
@@ -184,6 +187,8 @@ def main():
         stage(archive, work / "game", include=menu_zip_member)
         data = work / "game" / "Schedule I" / "Schedule I_Data"
         project = recover_menu(args.assetripper.resolve(), data, work)
+        if args.stage_ios_save_picker:
+            stage_save_picker(project, work, args.unity.resolve().parents[1], data / "Managed")
     editor_scripts = project / "Assets/Editor/MonoAudit"
     editor_scripts.mkdir(parents=True, exist_ok=True)
     for name in ("ImportOriginalMenu.cs", "StockMenuMetalProbe.cs"):
