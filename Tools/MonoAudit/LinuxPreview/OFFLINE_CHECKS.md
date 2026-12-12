@@ -8,7 +8,7 @@ All 102 files under `Data/` in the packaged app matched the Xcode export by SHA-
 
 [Unsigned IPA](https://github.com/heyskylo/schedule-1-ios-build/releases/tag/ipa-49040486903-1) · [Xcode export](https://github.com/heyskylo/schedule-1-ios-build/releases/tag/offline-v1)
 
-The initial Google Drive upload and the retry with updated credentials both passed IPA verification. Google rejected file creation with HTTP 403 `ACCESS_TOKEN_SCOPE_INSUFFICIENT`. See the [delivery instructions](ci/README.md) for reauthorization and retry.
+The [Drive delivery](https://github.com/SquirtleDev/schedule-1-iOS/actions/runs/49042843860) succeeded after OAuth renewal. Drive confirmed the single IPA was 761,824,205 bytes and its SHA-256 matched the release. The previous HTTP 403 scope error is resolved.
 
 ## What ran in the Linux editor
 
