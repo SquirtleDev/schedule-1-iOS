@@ -14,15 +14,17 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Verify the private release
-        env:
-          IPA_URL: ${{ secrets.SCHEDULE_IPA_DOWNLOAD }}
+      - name: Verify the IPA release
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          [[ "$IPA_URL" == https://release-assets.githubusercontent.com/* ]]
-          curl --silent --fail --retry 3 --output Schedule-Offline-unsigned.ipa "$IPA_URL"
-          sha256sum --check "$GITHUB_WORKSPACE/Tools/MonoAudit/LinuxPreview/ci/ipa.sha256"
+          ci="$GITHUB_WORKSPACE/Tools/MonoAudit/LinuxPreview/ci"
+          tag=$(cat "$ci/ipa.tag")
+          [[ "$tag" =~ ^ipa-[0-9]+-[0-9]+$ ]]
+          curl --fail --location --silent --show-error --retry 3 --proto '=https' \
+            -o Schedule-Offline-unsigned.ipa \
+            "https://github.com/heyskylo/schedule-1-ios-build/releases/download/$tag/Schedule-Offline-unsigned.ipa"
+          sha256sum --check "$ci/ipa.sha256"
           unzip -tq Schedule-Offline-unsigned.ipa
       - name: Upload to My Drive and validate remote checksum
         env:

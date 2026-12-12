@@ -266,4 +266,4 @@ The Linux 2022.3.62f2 Editor binary contains exactly three "Unsupported platform
 
 ### Offline iPhone export
 
-See [test coverage and outstanding diagnostics](LinuxPreview/OFFLINE_CHECKS.md) for the later Menu, Tutorial and Main runs. The private macOS workflow template is in [LinuxPreview/ci](LinuxPreview/ci/private-ipa.yml). Keep the Unity export and binaries in private storage.
+See [test coverage and outstanding diagnostics](LinuxPreview/OFFLINE_CHECKS.md) for the later Menu, Tutorial and Main runs. The macOS workflow template is in [LinuxPreview/ci](LinuxPreview/ci/private-ipa.yml). See the offline report for release links.

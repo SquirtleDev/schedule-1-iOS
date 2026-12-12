@@ -5,14 +5,14 @@ permissions:
   contents: write
 jobs:
   device:
-    if: github.event.repository.private
+    if: github.repository == 'heyskylo/schedule-1-ios-build' && github.ref == 'refs/heads/main'
     runs-on: macos-15
     timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Fetch and verify the private Unity export
+      - name: Fetch and verify the Unity export
         run: |
           set -euo pipefail
           xcodebuild -version

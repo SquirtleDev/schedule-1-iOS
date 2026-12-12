@@ -6,7 +6,9 @@ All 102 files under `Data/` in the packaged app matched the Xcode export by SHA-
 
 ## Delivery
 
-The IPA is stored in a private GitHub release. The first Drive job verified the downloaded IPA, then Google rejected file creation with HTTP 403 `ACCESS_TOKEN_SCOPE_INSUFFICIENT`. To retry, authorize file creation for the intended account, update the refresh token in Actions secrets, and follow the [delivery instructions](ci/README.md).
+[Unsigned IPA](https://github.com/heyskylo/schedule-1-ios-build/releases/tag/ipa-49040486903-1) · [Xcode export](https://github.com/heyskylo/schedule-1-ios-build/releases/tag/offline-v1)
+
+The initial Google Drive upload and the retry with updated credentials both passed IPA verification. Google rejected file creation with HTTP 403 `ACCESS_TOKEN_SCOPE_INSUFFICIENT`. See the [delivery instructions](ci/README.md) for reauthorization and retry.
 
 ## What ran in the Linux editor
 
