@@ -43,8 +43,8 @@ jobs:
           app="Payload/$(basename "${apps[0]}")"
           ditto "${apps[0]}" "$app"
           exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")
-          lipo -verify_arch arm64 "$app/$exe"
-          lipo -verify_arch arm64 "$app/Frameworks/UnityFramework.framework/UnityFramework"
+          lipo "$app/$exe" -verify_arch arm64
+          lipo "$app/Frameworks/UnityFramework.framework/UnityFramework" -verify_arch arm64
           for scene in level0 level1 level2; do test -s "$app/Data/$scene" || test -s "$app/Frameworks/UnityFramework.framework/Data/$scene"; done
           zip -qry Schedule-Offline-unsigned.ipa Payload
           unzip -tq Schedule-Offline-unsigned.ipa

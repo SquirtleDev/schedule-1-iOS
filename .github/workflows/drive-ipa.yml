@@ -1,0 +1,33 @@
+name: Deliver verified IPA to Drive
+on:
+  push:
+    branches: [codex/schedule-i-mono-audit]
+    paths: [Tools/MonoAudit/LinuxPreview/ci/ipa.sha256]
+permissions:
+  contents: read
+jobs:
+  upload:
+    if: github.repository == 'SquirtleDev/schedule-1-iOS' && github.actor == 'heyskylo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the private release
+        env:
+          IPA_URL: ${{ secrets.SCHEDULE_IPA_DOWNLOAD }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          [[ "$IPA_URL" == https://release-assets.githubusercontent.com/* ]]
+          curl --silent --fail --retry 3 --output Schedule-Offline-unsigned.ipa "$IPA_URL"
+          sha256sum --check "$GITHUB_WORKSPACE/Tools/MonoAudit/LinuxPreview/ci/ipa.sha256"
+          unzip -tq Schedule-Offline-unsigned.ipa
+      - name: Upload to My Drive and validate remote checksum
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+        working-directory: Tools/MonoAudit/LinuxPreview/ci
+        run: python3 upload_drive.py "$RUNNER_TEMP/Schedule-Offline-unsigned.ipa" receipt.pem
