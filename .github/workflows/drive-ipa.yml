@@ -2,7 +2,7 @@ name: Deliver verified IPA to Drive
 on:
   push:
     branches: [codex/schedule-i-mono-audit]
-    paths: [Tools/MonoAudit/LinuxPreview/ci/ipa.sha256]
+    paths: [Tools/MonoAudit/LinuxPreview/ci/ipa.sha256, Tools/MonoAudit/LinuxPreview/ci/receipt.pem]
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Verify the private release
