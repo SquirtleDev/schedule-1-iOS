@@ -1,0 +1,100 @@
+#if UNITY_IOS
+using System;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
+using UnityEditor.iOS.Xcode;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+public static class WorldIOSBuild
+{
+    static void RegisterCurvyLoaders()
+    {
+        const string prefix="FluffyUnderware.Curvy.Generator.CG";
+        const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.Static |
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+        var assembly=System.Reflection.Assembly.Load("ScheduleOne.Firstpass");
+        var handler=assembly.GetType(prefix+"ResourceHandler",true);
+        var cache=(System.Collections.IDictionary)handler.GetField("resourceLoadersCache",flags).GetValue(null);
+        foreach (var key in new[]{"Shape","Mesh","Spline"})
+        {
+            if (cache.Contains(key)) continue;
+            assembly.GetType(prefix+key+"ResourceLoader",true)
+                .GetMethod("InitializeOnLoad",flags).Invoke(null,null);
+            if (!cache.Contains(key)) throw new BuildFailedException("Failed to register "+key);
+        }
+        Debug.Log("WORLD Curvy loaders ready");
+    }
+
+    [MenuItem("Private Preview/Export iOS world")]
+    public static void Export()
+    {
+        if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.iOS)
+            throw new BuildFailedException("Select the iOS build target first.");
+        var scenes = new[] {"Menu", "Main", "Tutorial"}
+            .Select(name => "Assets/Scenes/" + name + ".unity").ToArray();
+        foreach (var path in scenes.Concat(new[]{
+            "Assets/StreamingAssets/DefaultSave/Money.json",
+            "Assets/Plugins/PrivateWorld.Keyboard.dll",
+            "Assets/Shader/DeviceSky.shader",
+            "Assets/DeviceClouds.shader",
+            "Assets/DeviceOcean.shader",
+            "Assets/DevicePines.shader",
+            "Assets/Resources/DeviceMist.shader",
+            "Assets/Resources/DeviceParticles.shader",
+            "Assets/DeviceAgent.cs",
+            "Assets/DeviceEffects.cs",
+            "Assets/WorldTouchPad.cs",
+            "Assets/WorldForwardCamera.cs",
+            "Assets/TutorialStart.cs",
+            "Assets/StreamingAssets/DefaultTutorialSave/GenericSaveables.json",
+            "Assets/StreamingAssets/DefaultTutorialSave/Players/Player_0/Inventory.json",
+            "Assets/StreamingAssets/DefaultTutorialSave/Players/Player_0/Appearance.json",
+            "Assets/StreamingAssets/DefaultTutorialSave/Players/Player_0/Variables.json",
+            "Assets/WorldForest.cs",
+            "Assets/Resources/instancing/PineTransforms.bytes",
+            "Assets/Plugins/PrivateIOS.SavePicker.dll",
+            "Assets/Plugins/iOS/ScheduleDocumentPicker.mm",
+            "Assets/Plugins/ScheduleOne.Effects.dll",
+            "Assets/ComputeShader/InstancingShader.compute"}))
+            if (!File.Exists(path)) throw new BuildFailedException("Missing " + path);
+        if (!Directory.Exists("Assets/StreamingAssets/DefaultTutorialSave") ||
+            File.Exists("Assets/Plugins/Ookii.Dialogs.dll"))
+            throw new BuildFailedException("Incorrect iOS staging");
+        string output = Environment.GetEnvironmentVariable("PRIVATE_WORLD_XCODE");
+        if (string.IsNullOrEmpty(output))
+            output = Path.GetFullPath(Path.Combine(Application.dataPath, "../../Xcode-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")));
+        if (!Path.IsPathRooted(output) || Directory.Exists(output) || File.Exists(output))
+            throw new BuildFailedException("Use a new absolute path for PRIVATE_WORLD_XCODE");
+        PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS,"com.monoaudit.privateworld");
+        PlayerSettings.bundleVersion = "0.4.7";
+        PlayerSettings.iOS.buildNumber = "4";
+        PlayerSettings.iOS.targetOSVersionString = "16.0";
+        PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+        PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+        PlayerSettings.allowedAutorotateToLandscapeRight = true;
+        PlayerSettings.allowedAutorotateToPortrait = false;
+        PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+        PlayerSettings.iOS.requiresFullScreen = true;
+        PlayerSettings.SetScriptingBackend(BuildTargetGroup.iOS, ScriptingImplementation.IL2CPP);
+        PlayerSettings.SetArchitecture(BuildTargetGroup.iOS,1);
+        PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.iOS,false);
+        PlayerSettings.SetGraphicsAPIs(BuildTarget.iOS,new[]{GraphicsDeviceType.Metal});
+        RegisterCurvyLoaders();
+        var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+            scenes=scenes, target=BuildTarget.iOS, locationPathName=output, options=BuildOptions.None
+        });
+        if (report.summary.result!=BuildResult.Succeeded)
+            throw new BuildFailedException("World export failed with "+report.summary.totalErrors+" errors");
+        var pathToProject=PBXProject.GetPBXProjectPath(output);
+        var project=new PBXProject();
+        project.ReadFromFile(pathToProject);
+        project.AddFrameworkToProject(project.GetUnityFrameworkTargetGuid(),"UniformTypeIdentifiers.framework",false);
+        project.WriteToFile(pathToProject);
+        Debug.Log("WORLD Xcode project exported to "+output);
+    }
+}
+#endif

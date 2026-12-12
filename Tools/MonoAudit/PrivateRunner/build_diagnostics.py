@@ -77,7 +77,7 @@ EXCEPTION_NAMES = re.compile(r"\b(?:System\.)?(NullReferenceException|InvalidOpe
                              r"FileNotFoundException|DllNotFoundException|EntryPointNotFoundException|"
                              r"TypeLoadException|BuildFailedException|IOException)\b")
 NATIVE_TARGET = re.compile(
-    r"\bunsupported platform:\s*couldn[\u2019'`]?t get group name for target\s*[:=]?\s*(-?\d{1,6})(?!\d)",
+    r"\bunsupported platform:\s*couldn[\u2019'`]?t get group name for target\s*[:=]?\s*(-?\d{1,10})(?!\d)",
     re.IGNORECASE,
 )
 # Unity 2022.3 BuildTarget enum. Unrecognized IDs are retained as numbers.

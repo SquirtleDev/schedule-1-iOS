@@ -1,0 +1,416 @@
+using System;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.SceneManagement;
+using UnityEditor;
+using UnityEngine.Rendering.Universal;
+using UnityEditor.SceneManagement;
+using Object=UnityEngine.Object;
+
+[InitializeOnLoad]
+public static class NewGameTest
+{
+    const string Key="NewGameTest.Pending";
+    static double started, next, report;
+    static int step;
+    static GameObject rainProbe;
+    static bool oldEnabled;
+    static EnterPlayModeOptions oldOptions;
+    static int loadedFrame = -1;
+    static bool saveRequested;
+    static double introStarted;
+    static int gameplayFrame = -1;
+    static bool Tutorial => Environment.GetEnvironmentVariable("PRIVATE_TUTORIAL")=="1";
+    static bool Resume => File.Exists("/root/.config/unity3d/TVGS/.resume");
+    static NewGameTest()
+    {
+        if(SessionState.GetBool(Key,false)) EditorApplication.update+=Tick;
+    }
+    public static void Run()
+    {
+        if(!Application.isBatchMode || Environment.GetEnvironmentVariable("PRIVATE_NEW_GAME")!="1" ||
+           !File.Exists("/root/.config/unity3d/TVGS/.isolated") ||
+           Directory.Exists("/root/.config/unity3d/TVGS/Schedule I/Saves") != Resume)
+            throw new InvalidOperationException("Needs a fresh test mount");
+        EditorSceneManager.OpenScene("Assets/Scenes/Menu.unity");
+        oldEnabled = EditorSettings.enterPlayModeOptionsEnabled;
+        oldOptions = EditorSettings.enterPlayModeOptions;
+        EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload | EnterPlayModeOptions.DisableSceneReload;
+        EditorSettings.enterPlayModeOptionsEnabled = true;
+        SessionState.SetBool(Key,true);
+        EditorApplication.update-=Tick;
+        EditorApplication.update+=Tick;
+        EditorApplication.EnterPlaymode();
+    }
+    static string PathOf(Transform t) => t.parent ? PathOf(t.parent)+"/"+t.name : t.name;
+    static Button Find(string method,string screen)
+    {
+        return Object.FindObjectsOfType<Button>().Where(b=>PathOf(b.transform).Contains("/"+screen+"/") &&
+            Enumerable.Range(0,b.onClick.GetPersistentEventCount()).Any(i=>b.onClick.GetPersistentMethodName(i)==method))
+            .OrderBy(b=>PathOf(b.transform),StringComparer.Ordinal).FirstOrDefault();
+    }
+    static void Press(Button b)
+    {
+        if(!b || !b.gameObject.activeInHierarchy || !b.interactable) throw new Exception("Unavailable button at step "+step);
+        Debug.Log("FLOW press "+PathOf(b.transform));
+        b.onClick.Invoke();
+    }
+    static void Finish(int code)
+    {
+        Debug.Log("FLOW exit "+code);
+        EditorApplication.update-=Tick;
+        SessionState.SetBool(Key,false);
+        EditorSettings.enterPlayModeOptions = oldOptions;
+        EditorSettings.enterPlayModeOptionsEnabled = oldEnabled;
+        foreach(var pad in Object.FindObjectsOfType<WorldTouchPad>())
+            pad.SendMessage("OnApplicationQuit",SendMessageOptions.DontRequireReceiver);
+        EditorApplication.Exit(code);
+    }
+    static void CapturePlayerView(string name)
+    {
+        var camera=Camera.main;
+        var hdr=RenderTexture.GetTemporary(960,540,24,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear);
+        var resolved=RenderTexture.GetTemporary(960,540,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+        var old=camera.targetTexture;
+        var prior=RenderTexture.active;
+        var img=new Texture2D(960,540,TextureFormat.RGB24,false);
+        try {
+            Debug.Log($"STORY view {name} eye={camera.transform.position} forward={camera.transform.forward}");
+            camera.targetTexture=hdr;
+            camera.Render();
+            Graphics.Blit(hdr,resolved);
+            RenderTexture.active=resolved;
+            img.ReadPixels(new Rect(0,0,960,540),0,0);
+            img.Apply();
+            File.WriteAllBytes("/root/.config/unity3d/TVGS/"+name+".png",img.EncodeToPNG());
+        } finally {
+            camera.targetTexture=old;
+            RenderTexture.active=prior;
+            RenderTexture.ReleaseTemporary(resolved);
+            RenderTexture.ReleaseTemporary(hdr);
+            Object.DestroyImmediate(img);
+        }
+    }
+
+    static void CheckGraphics(Camera player, RenderTexture rt, Texture2D image)
+    {
+        var sky=RenderSettings.skybox;
+        if(rainProbe)
+        {
+            var particles=rainProbe.GetComponentInChildren<ParticleSystem>();
+            Debug.Log("CHECK rain live particles "+(particles ? particles.particleCount : -1));
+            rainProbe.SetActive(false);
+            Object.Destroy(rainProbe);
+        }
+        var agents=Object.FindObjectsOfType<UnityEngine.AI.NavMeshAgent>();
+        Debug.Log($"CHECK agents {agents.Length} active={agents.Count(t=>t.enabled)} bound={agents.Count(t=>t.enabled && t.isOnNavMesh)}");
+        int routed=0;
+        var path=new UnityEngine.AI.NavMeshPath();
+        foreach(var agent in agents.Where(t=>t.enabled && t.isOnNavMesh))
+        {
+            var filter=new UnityEngine.AI.NavMeshQueryFilter {agentTypeID=agent.agentTypeID,areaMask=agent.areaMask};
+            foreach(var dir in new[]{Vector3.right,Vector3.forward,Vector3.left,Vector3.back})
+                if(UnityEngine.AI.NavMesh.SamplePosition(agent.nextPosition+dir*2,out var hit,1,filter)
+                   && agent.CalculatePath(hit.position,path) && path.status==UnityEngine.AI.NavMeshPathStatus.PathComplete)
+                { routed++; break; }
+        }
+        Debug.Log("CHECK complete routes "+routed);
+        foreach(var agent in agents.Where(t=>t.enabled && !t.isOnNavMesh))
+            Debug.Log($"CHECK lost {PathOf(agent.transform)} type={agent.agentTypeID} pos={agent.transform.position}");
+        Vector3 home=new Vector3(16.86f,2.82f,-83.9f);
+        foreach(var lamp in Resources.FindObjectsOfTypeAll<Light>().Where(t=>t.gameObject.scene.IsValid() && Vector3.Distance(t.transform.position,home)<9))
+            Debug.Log($"CHECK lamp {PathOf(lamp.transform)} pos={lamp.transform.position} color={lamp.color} on={lamp.isActiveAndEnabled} kind={lamp.type} intensity={lamp.intensity} range={lamp.range} mask={lamp.cullingMask} bake={lamp.lightmapBakeType}");
+        foreach(var mesh in Object.FindObjectsOfType<MeshRenderer>().Where(t=>t.enabled && Vector3.Distance(t.bounds.center,home)<7))
+        foreach(var mat in mesh.sharedMaterials.Where(m=>m && m.HasProperty("_EmissionColor") && m.GetColor("_EmissionColor").maxColorComponent>0))
+            Debug.Log($"CHECK glow {PathOf(mesh.transform)} {mesh.bounds.center} {mat.name} {mat.GetColor("_EmissionColor")} keyword={mat.IsKeywordEnabled("_EMISSION")}");
+        foreach(var vfx in Resources.FindObjectsOfTypeAll<UnityEngine.VFX.VisualEffect>().Where(t=>t.gameObject.scene.IsValid() && t.visualEffectAsset).GroupBy(t=>t.visualEffectAsset.name))
+            Debug.Log($"CHECK vfx {vfx.Key} {vfx.Count()} {PathOf(vfx.First().transform)} active={vfx.Count(c=>c.isActiveAndEnabled)}");
+        foreach(var fog in Object.FindObjectsOfType<VolumetricFogAndMist2.VolumetricFog>())
+            Debug.Log($"CHECK fog {PathOf(fog.transform)} {fog.transform.position} size={fog.transform.lossyScale} enabled={fog.enabled}");
+        Debug.Log($"GRAPHICS light={RenderSettings.sun} fog={RenderSettings.fog} shadows={QualitySettings.shadows} urpDistance={UniversalRenderPipeline.asset.shadowDistance} sunShadows={RenderSettings.sun?.shadows}");
+        Debug.Log($"GRAPHICS sky={(sky ? sky.shader.name : "none")} supported={(sky && sky.shader.isSupported)} upper={Shader.GetGlobalColor("_SkyUpperColor")} lower={Shader.GetGlobalColor("_SkyLowerColor")} sun={Shader.GetGlobalVector("_SunDirection")}");
+        var nearby = Object.FindObjectsOfType<MeshRenderer>().Where(r=>r.enabled &&
+            (r.bounds.center-player.transform.position).sqrMagnitude<25).SelectMany(r=>r.sharedMaterials)
+            .Where(m=>m).Distinct().ToArray();
+        foreach(var m in nearby)
+            Debug.Log($"GRAPHICS local {m.name} shader={m.shader.name} texture={(m.mainTexture ? m.mainTexture.name : "none")}");
+        // URP adopts the capture target format even when allowHDR is true.
+        // Keep scene radiance until post-processing, then resolve into the sRGB readback.
+        var hdr=RenderTexture.GetTemporary(960,540,24,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear);
+        var view = new GameObject("Exterior check").AddComponent<Camera>();
+        try
+        {
+            view.enabled=false;
+            view.farClipPlane=650;
+            view.clearFlags=CameraClearFlags.Skybox;
+            var data=view.GetUniversalAdditionalCameraData();
+            data.SetRenderer(2);
+            WorldForwardCamera.Configure(view);
+            data.renderShadows=true;
+            view.targetTexture=hdr;
+            void Shot(string name,Vector3 position,Quaternion rotation)
+            {
+                view.transform.SetPositionAndRotation(position,rotation);
+                Object.FindObjectOfType<WorldForwardCamera>().DrawMist(view,Color.Lerp(Shader.GetGlobalColor("_SkyLowerColor"),Shader.GetGlobalColor("_SkyMiddleColor"),.39f));
+                view.Render();
+                Graphics.Blit(hdr,rt);
+                RenderTexture.active=rt;
+                image.ReadPixels(new Rect(0,0,960,540),0,0);
+                image.Apply();
+                var pixels=image.GetPixels32();
+                int magenta=pixels.Count(p=>p.r>245 && p.g<10 && p.b>245);
+                Debug.Log($"GRAPHICS {name} magenta={magenta} visible={pixels.Any(p=>p.g>32)}");
+                File.WriteAllBytes("/root/.config/unity3d/TVGS/"+name+".png",image.EncodeToPNG());
+            }
+            if(Environment.GetEnvironmentVariable("PRIVATE_RV_ONLY")!="1")
+            {
+                Shot("exterior",new Vector3(12,13,-95),Quaternion.Euler(7,15,0));
+                data.renderShadows=false;
+                Shot("unshadowed",new Vector3(12,13,-95),Quaternion.Euler(7,15,0));
+                data.renderShadows=true;
+                Shot("grove",new Vector3(10,6,-96),Quaternion.Euler(6,21,0));
+                view.transform.SetPositionAndRotation(new Vector3(12,13,-95),Quaternion.Euler(7,15,0));
+                var top=view.ViewportPointToRay(new Vector3(.5f,.92f,0));
+                foreach(var r in Object.FindObjectsOfType<MeshRenderer>().Where(r=>r.enabled && r.bounds.IntersectRay(top)).OrderBy(r=>r.bounds.SqrDistance(top.origin)).Take(14))
+                    Debug.Log($"GRAPHICS overhead {PathOf(r.transform)} {r.bounds} layer={r.gameObject.layer}");
+                view.cullingMask=player.cullingMask;
+                Shot("town",new Vector3(7,38,-115),Quaternion.Euler(13,0,0));
+                view.cullingMask=0;
+                Shot("sky",new Vector3(12,13,-95),Quaternion.Euler(7,15,0));
+                view.cullingMask=player.cullingMask;
+            }
+            view.fieldOfView=80;
+            Shot("interior",new Vector3(16.86f,2.82f,-83.9f),Quaternion.Euler(0,-90,0));
+            Shot("aisle",new Vector3(16.55f,2.88f,-84.11f),Quaternion.Euler(1,-90,0));
+            Shot("rack",new Vector3(14.55f,2.52f,-83.9f),Quaternion.Euler(12,-119,0));
+            var quests=Object.FindObjectsOfType<ScheduleOne.Quests.Quest>(true);
+            var npcs=Object.FindObjectsOfType<ScheduleOne.NPCs.NPC>(true);
+            Debug.Log($"STORY quests={quests.Length} NPCs={npcs.Length} Stan={npcs.Count(n=>n.HasNPCData && n.ID=="stan_carney")}");
+            foreach(var quest in quests.Where(m=>m.State.ToString()=="Active"))
+                Debug.Log($"STORY active {quest.Title}");
+            foreach(var b in Object.FindObjectsOfType<ScheduleOne.Property.Business>(true))
+                Debug.Log($"STORY business {b.PropertyCode} owned={b.IsOwned}");
+            foreach(var r in Object.FindObjectsOfType<MeshRenderer>().Where(r=>(r.bounds.center-view.transform.position).sqrMagnitude<16))
+                if(r.sharedMaterial && (r.sharedMaterial.name.StartsWith("metal_") || r.sharedMaterial.name.StartsWith("mansion_")))
+                    Debug.Log($"RACK {r.name} {r.bounds.center} {r.sharedMaterial.name} {r.sharedMaterial.mainTexture}");
+            Shot("counter",new Vector3(16.1f,2.76f,-83.93f),Quaternion.Euler(25,-119,0));
+            var sun=RenderSettings.sun;
+            if(sun)
+            {
+                var oldSun=sun.transform.rotation;
+                try
+                {
+                    sun.transform.forward=new Vector3(-.31f,-.21f,.93f).normalized;
+                    Shot("side-sun",new Vector3(16.86f,2.82f,-83.9f),Quaternion.Euler(0,-90,0));
+                }
+                finally { sun.transform.rotation=oldSun; }
+            }
+        }
+        finally { view.targetTexture=null; RenderTexture.ReleaseTemporary(hdr); Object.DestroyImmediate(view.gameObject); }
+    }
+    static void Tick()
+    {
+        if(!EditorApplication.isPlaying || EditorApplication.isCompiling || Time.frameCount<2) return;
+        try
+        {
+            EditorApplication.QueuePlayerLoopUpdate();
+            double now=EditorApplication.timeSinceStartup;
+            if(started==0){started=now;next=now+4;}
+            string scene=SceneManager.GetActiveScene().name;
+            if (gameplayFrame>=0 && step==4 && !TouchProbe.Complete)
+            {
+                if(now-started>950){Finish(3);return;}
+                TouchProbe.Tick(Camera.main);
+                return;
+            }
+            if (step==5)
+            {
+                if(scene=="Menu" && GameObject.Find("MainMenu/Home/Bank/Panel/Continue"))
+                {
+                    Debug.Log("FLOW returned to Menu");
+                    // Release the selected gamepad panels while their animation service is alive.
+                    foreach(var menu in Object.FindObjectsOfType<ScheduleOne.UIScreen>())
+                        if(menu && menu.CurrentSelectedPanel) menu.RemovePanel(menu.CurrentSelectedPanel);
+                    Finish(0);
+                }
+                else if(now>next) Finish(6);
+                return;
+            }
+            if(now>=report)
+            {
+                report=now+8;
+                var load=Object.FindObjectOfType<ScheduleOne.Persistence.LoadManager>();
+                Debug.Log($"FLOW stage={step} scene={scene} frame={Time.frameCount} status={(load?load.LoadStatus.ToString():"none")} camera={Camera.main} active={Object.FindObjectsOfType<Renderer>().Length}");
+                if(step>=4 && scene!="Menu" && load && load.IsGameLoaded && Camera.main)
+                {
+                    if(Tutorial)
+                    {
+                        if(scene!="Tutorial") throw new Exception("Unexpected tutorial scene "+scene);
+                        if(loadedFrame < 0) loadedFrame=Time.frameCount;
+                        if(Time.frameCount-loadedFrame<60) return;
+                        var entries=Object.FindObjectsOfType<ScheduleOne.Quests.QuestEntry>(true);
+                        if(!entries.Any(e=>e.State.ToString()=="Active"))
+                        {
+                            if(Time.frameCount-loadedFrame>1800 || now-started>900) throw new Exception("Tutorial objective did not activate");
+                            return;
+                        }
+                        Debug.Log($"STORY Tutorial quest entries={entries.Length}");
+                        foreach(var entry in entries.Where(e=>e.State.ToString()=="Active"))
+                            Debug.Log("STORY Tutorial objective "+entry.Title);
+                        if(entries.Length==0) throw new Exception("No tutorial quest entries");
+                        var seed="/root/.config/unity3d/TVGS/defaults";
+                        Directory.CreateDirectory(Path.Combine(seed,"Player_0"));
+                        ScheduleOne.PlayerScripts.Player.Local.WriteData(seed);
+                        var generic=Object.FindObjectOfType<ScheduleOne.Persistence.GenericSaveablesManager>();
+                        if(generic) File.WriteAllText(Path.Combine(seed,"GenericSaveables.json"),generic.GetSaveString());
+                        Debug.Log("STORY tutorial registered="+(ScheduleOne.Quests.Quest.GetQuest("Another Day in Paradise")!=null));
+                        CapturePlayerView("tutorial");
+                        step=5;
+                        next=EditorApplication.timeSinceStartup+180;
+                        load.ExitToMenu();
+                        return;
+                    }
+                    if(loadedFrame < 0)
+                    {
+                        loadedFrame = Time.frameCount;
+                        introStarted = now;
+                        Debug.Log("FLOW loaded, waiting for intro and character creator");
+                    }
+                    else if (gameplayFrame < 0)
+                    {
+                        var creator = Object.FindObjectOfType<ScheduleOne.CharacterCreator.CharacterCreator>();
+                        var intro = Object.FindObjectOfType<ScheduleOne.Cutscenes.IntroManager>();
+                        if (creator && creator.IsOpen)
+                        {
+                            Debug.Log("FLOW completing character creator with its current settings");
+                            creator.Done();
+                        }
+                        else if ((intro && intro.IsPlaying) || PathOf(Camera.main.transform).Contains("/@Intro/"))
+                        {
+                            Debug.Log($"FLOW intro still active, game time={Time.time} scale={Time.timeScale}");
+                            if(now-introStarted>360) {Finish(5);return;}
+                        }
+                        else if (Time.frameCount - loadedFrame >= 60)
+                        {
+                            CapturePlayerView("arrival");
+                            gameplayFrame = Time.frameCount;
+                        }
+                    }
+                    else if (!saveRequested)
+                    {
+                        var manager=Object.FindObjectOfType<ScheduleOne.Persistence.SaveManager>();
+                        if(!manager || !Application.persistentDataPath.StartsWith("/root/.config/unity3d/TVGS/"))
+                            throw new InvalidOperationException("No isolated save manager");
+                        Debug.Log("FLOW saving test slot");
+                        manager.Save();
+                        rainProbe=new GameObject("Rain test");
+                        var effect=rainProbe.AddComponent<UnityEngine.VFX.VisualEffect>();
+                        effect.visualEffectAsset=AssetDatabase.LoadAssetAtPath<UnityEngine.VFX.VisualEffectAsset>("Assets/VisualEffectAsset/Rain.asset");
+                        effect.SetFloat("RainStrength",.65f);
+                        rainProbe.AddComponent<DeviceEffects>();
+                        effect.Play();
+                        saveRequested=true;
+                    }
+                    else if(Time.frameCount - gameplayFrame >= 60 && !Object.FindObjectOfType<ScheduleOne.Persistence.SaveManager>().IsSaving)
+                    {
+                        var camera=Camera.main;
+                        Debug.Log($"FLOW active camera={PathOf(camera.transform)} position={camera.transform.position} forward={camera.transform.forward} mask={camera.cullingMask} fov={camera.fieldOfView}");
+                        bool black=false;
+                        var previous=camera.targetTexture;
+                        var active=RenderTexture.active;
+                        var rt=RenderTexture.GetTemporary(960,540,24);
+                        var image=new Texture2D(960,540,TextureFormat.RGB24,false);
+                        try
+                        {
+                            camera.targetTexture=rt;
+                            camera.Render();
+                            RenderTexture.active=rt;
+                            image.ReadPixels(new Rect(0,0,960,540),0,0);
+                            image.Apply();
+                            File.WriteAllBytes("/root/.config/unity3d/TVGS/camera.png",image.EncodeToPNG());
+                            var playerVisible=image.GetPixels32().Any(px=>px.r>15 || px.g>15 || px.b>15);
+                            if(playerVisible) CheckGraphics(camera,rt,image);
+                            if(!playerVisible)
+                            {
+                                black=true;
+                                Debug.LogWarning("FLOW black camera, checking same pose without camera effects");
+                                var probe=new GameObject("Diagnostic camera").AddComponent<Camera>();
+                                try
+                                {
+                                    probe.enabled=false;
+                                    probe.transform.SetPositionAndRotation(camera.transform.position,camera.transform.rotation);
+                                    probe.fieldOfView=camera.fieldOfView;
+                                    probe.nearClipPlane=camera.nearClipPlane;
+                                    probe.farClipPlane=camera.farClipPlane;
+                                    probe.cullingMask=camera.cullingMask;
+                                    var data=probe.GetUniversalAdditionalCameraData();
+                                    data.SetRenderer(2); // Forward Renderer on all four recovered quality profiles
+                                    data.renderPostProcessing=false;
+                                    data.renderShadows=false;
+                                    probe.targetTexture=rt;
+                                    probe.Render();
+                                    RenderTexture.active=rt;
+                                    image.ReadPixels(new Rect(0,0,960,540),0,0);
+                                    image.Apply();
+                                    File.WriteAllBytes("/root/.config/unity3d/TVGS/forward.png",image.EncodeToPNG());
+                                    Debug.Log("FLOW forward-visible="+image.GetPixels32().Any(px=>px.r>15 || px.g>15 || px.b>15));
+                                }
+                                finally { Object.DestroyImmediate(probe.gameObject); }
+                            }
+                        }
+                        finally
+                        {
+                            camera.targetTexture=previous;
+                            RenderTexture.active=active;
+                            RenderTexture.ReleaseTemporary(rt);
+                            Object.DestroyImmediate(image);
+                        }
+                        if(black) { Finish(4); return; }
+                        Debug.Log("FLOW returning to Menu");
+                        step=5;
+                        next=EditorApplication.timeSinceStartup+180;
+                        load.ExitToMenu();
+                        return;
+                    }
+                }
+            }
+            if(now-started>950 || (scene=="Menu" && now-started>60 && step<4)){Finish(3);return;}
+            if(now<next || scene!="Menu")return;
+            next=now+2;
+            if (Resume && step < 4)
+            {
+                if(step==0)
+                {
+                    Press(GameObject.Find("MainMenu/Home/Bank/Panel/Continue").GetComponent<Button>());
+                    step=1;
+                }
+                else
+                {
+                    Press(Find("LoadGame","Continue"));
+                    step=4;
+                }
+                return;
+            }
+            switch(step)
+            {
+                case 0: Press(GameObject.Find("MainMenu/Home/Bank/Panel/NewGame").GetComponent<Button>());break;
+                case 1: Press(Find("SlotSelected","NewGameScreen"));break;
+                case 2:
+                    var setup=GameObject.Find("MainMenu/SetupScreen");
+                    var input=setup.GetComponentInChildren<TMPro.TMP_InputField>();
+                    input.text="Preview";
+                    input.onEndEdit.Invoke(input.text);
+                    var skip=setup.GetComponentInChildren<Toggle>();
+                    if(skip && skip.interactable)skip.isOn=!Tutorial;
+                    Debug.Log("FLOW setup skip="+(skip && skip.isOn));
+                    break;
+                case 3: Press(Find("StartGame","SetupScreen"));break;
+                default:return;
+            }
+            step++;
+        }
+        catch(Exception ex){Debug.LogException(ex);Finish(2);}
+    }
+}

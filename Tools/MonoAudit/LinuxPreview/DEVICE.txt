@@ -1,0 +1,31 @@
+Private iOS export of the supplied Schedule I game files
+
+Open Xcode/Unity-iPhone.xcodeproj on a Mac. The Unity-iPhone scheme targets
+physical ARM64 devices running iOS 16 or newer. From the extracted folder,
+run bash check-iphone-build.sh for an unsigned compile and link check.
+It writes a local build log and does not sign, install or upload the app.
+
+To install, select the Unity-iPhone target and your team in Signing &
+Capabilities. Replace com.monoaudit.privateworld with your provisioned
+app ID. Select a connected iPhone and use Product > Run.
+
+The on-screen controls use the existing gamepad bindings. Use the left
+stick to walk and the right stick to look. A jumps, X interacts, Y opens
+the phone and B crouches or goes back. II pauses. Tap Hide to put away
+the controls, then Pad to restore them. A hardware gamepad connected
+at launch takes precedence.
+
+Native compilation, signing, iPhone input and performance need testing.
+This private project starts offline without initializing desktop Steam.
+It uses the game's local TempPlayer save folder. Steam accounts, online
+lobbies and the Steam overlay are unavailable. The device keyboard replaces
+Steam gamepad text entry. It still needs an iPhone test.
+
+The preview uses reduced textures, replacement sky, cloud and ocean shaders, approximate
+materials, forward rendering with shadows, local light glow and ray-marched fog.
+The RV uses a powered LED surface and sunlight through its side windows.
+The beam position varies with the time of day.
+The particle renderer uses the original spawners with simplified mobile effects.
+Check rain, storm events, lighting transitions, NPC travel and performance on device. The Linux tests use a separate
+private test save and batch-mode timing adjustments. This export contains
+the two original sets of default saves. Keep the package private.

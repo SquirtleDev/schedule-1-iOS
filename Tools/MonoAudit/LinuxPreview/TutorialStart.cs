@@ -1,0 +1,60 @@
+using System.Collections;
+using System.Collections.Generic;
+using FluffyUnderware.Curvy;
+using ScheduleOne.Quests;
+using ScheduleOne.Tools;
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.SceneManagement;
+
+[DefaultExecutionOrder(-30000)]
+public sealed class TutorialStart : MonoBehaviour
+{
+    readonly HashSet<CurvySpline> refreshed=new HashSet<CurvySpline>();
+    CurvySpline[] paths;
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void Register()
+    {
+        SceneManager.sceneLoaded-=Ready;
+        SceneManager.sceneLoaded+=Ready;
+    }
+
+    static void Ready(Scene scene, LoadSceneMode mode)
+    {
+        if(scene.name!="Tutorial") return;
+        var host=new GameObject("Tutorial initialization");
+        SceneManager.MoveGameObjectToScene(host,scene);
+        var setup=host.AddComponent<TutorialStart>();
+        setup.paths=FindObjectsOfType<CurvySpline>(true);
+        foreach(var timer in FindObjectsOfType<IntervalEvent>(true))
+        {
+            if(timer.gameObject.scene!=scene || timer.name!="Making the Rounds") continue;
+            var original=timer.Event;
+            var pending=new UnityEvent();
+            pending.AddListener(()=>setup.StartCoroutine(WhenReady(timer,original)));
+            timer.Event=pending;
+        }
+    }
+
+    static IEnumerator WhenReady(IntervalEvent timer,UnityEvent original)
+    {
+        while(timer && !Quest.GetQuest("Another Day in Paradise")) yield return null;
+        if(!timer) yield break;
+        timer.Event=original;
+        original.Invoke();
+    }
+
+    // The tutorial activates the roads after sceneLoaded. Refresh each path once
+    // after Start, before the generators' first Update reads its segment cache.
+    void Update()
+    {
+        if(refreshed.Count>=paths.Length) return;
+        foreach(var spline in paths)
+            if(spline && spline.gameObject.scene==gameObject.scene && spline.IsInitialized && refreshed.Add(spline))
+            {
+                spline.SetDirtyAll();
+                spline.Refresh();
+                Debug.Log("STORY spline "+spline.name+" points="+spline.ControlPointsList.Count);
+            }
+    }
+}

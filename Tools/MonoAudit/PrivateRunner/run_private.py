@@ -148,7 +148,8 @@ def main():
     args = parser.parse_args()
     if (args.check_stock_metal or args.stage_ios_save_picker or args.stage_particle_metal) and args.project:
         parser.error("Private overlays require a fresh recovery.")
-    if sys.platform != "darwin":
+    linux_export_only = sys.platform.startswith("linux") and os.getenv("PRIVATE_LINUX_EXPORT_ONLY") == "1"
+    if sys.platform != "darwin" and not linux_export_only:
         parser.error("Run on the authorized macOS host.")
     os.umask(0o077)
     work = args.work.resolve()
@@ -237,6 +238,9 @@ def main():
     if args.link_ios:
         if not summary["xcodeExported"]:
             return 1
+        if linux_export_only:
+            print("Xcode project exported; linking requires macOS and was skipped.")
+            return 0
         with (work / "xcodebuild.log").open("wb") as build_log:
             result = subprocess.run(
                 ["xcodebuild", "-project", xcode / "Unity-iPhone.xcodeproj", "-scheme", "Unity-iPhone",

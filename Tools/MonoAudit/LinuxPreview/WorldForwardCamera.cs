@@ -1,0 +1,128 @@
+using ScheduleOne.Instancing;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+
+[DefaultExecutionOrder(9000)]
+public sealed class WorldForwardCamera : MonoBehaviour
+{
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void Register()
+    {
+        if (FindObjectOfType<WorldForwardCamera>()) return;
+        var host = new GameObject("World camera compatibility");
+        DontDestroyOnLoad(host);
+        host.AddComponent<WorldForwardCamera>();
+    }
+
+    ScheduleOne.DevUtilities.OptimizedLight[] fixtures;
+    float nextRefresh;
+    void LocalLights(Vector3 eye)
+    {
+        if(fixtures==null || Time.unscaledTime>=nextRefresh)
+        {
+            nextRefresh=Time.unscaledTime+2;
+            fixtures=FindObjectsOfType<ScheduleOne.DevUtilities.OptimizedLight>();
+        }
+        foreach(var fixture in fixtures)
+        {
+            if(!fixture || !fixture.isActiveAndEnabled || !fixture.Enabled ||
+               (fixture.transform.position-eye).sqrMagnitude>49) continue;
+            var lamp=fixture.GetComponent<Light>();
+            if(!lamp || lamp.type!=LightType.Spot) continue;
+            lamp.enabled=true;
+
+        }
+    }
+    Material mist;
+    Mesh mistMesh;
+    public void DrawMist(Camera camera,Color horizon)
+    {
+        if(!mist)
+        {
+            mist=new Material(Resources.Load<Shader>("DeviceMist"));
+            mistMesh=new Mesh {name="Atmosphere"};
+            mistMesh.vertices=new [] {new Vector3(-1,-1,0),new Vector3(-1,3,0),new Vector3(3,-1,0)};
+            mistMesh.triangles=new []{0,1,2};
+            mistMesh.bounds=new Bounds(Vector3.zero,Vector3.one*3000);
+        }
+        mist.SetColor("_MistTint",horizon*.7f);
+        mist.SetFloat("_MistDensity",.00155f);
+        Graphics.DrawMesh(mistMesh,Matrix4x4.identity,mist,0,camera,0,null,false,false,false);
+    }
+    void OnDestroy()
+    {
+        if(mist) Destroy(mist);
+        if(mistMesh) Destroy(mistMesh);
+    }
+    Camera previous;
+    Volume grade;
+    Light sun;
+    WorldForest forest;
+    public static void Configure(Camera camera)
+    {
+        var data=camera.GetUniversalAdditionalCameraData();
+        data.SetRenderer(2);
+        data.renderPostProcessing=true;
+        data.volumeLayerMask=1<<31;
+        data.requiresDepthTexture=true;
+        data.renderShadows=true;
+        camera.allowHDR=true;
+        camera.allowMSAA=true;
+    }
+    void LateUpdate()
+    {
+        var scene = SceneManager.GetActiveScene().name;
+        if (scene != "Main" && scene != "Tutorial") { previous=null; return; }
+        var camera = Camera.main;
+        if (!camera) return;
+        if (camera!=previous)
+        {
+            Configure(camera);
+            if(!grade)
+            {
+                var host=new GameObject("World grading"){layer=31};
+                grade=host.AddComponent<Volume>();
+                grade.isGlobal=true;
+                grade.priority=1000;
+                // Use the recovered Global Volume Profile's enabled overrides.
+                var color=grade.profile.Add<ColorAdjustments>();
+                color.postExposure.Override(-.009931207f);
+                color.saturation.Override(40.499905f);
+                color.contrast.Override(15.817438f);
+                var bloom=grade.profile.Add<Bloom>();
+                bloom.threshold.Override(1.240726f);
+                bloom.intensity.Override(.74999994f);
+            }
+            previous=camera;
+            Debug.Log("WORLD forward camera " + camera.name);
+        }
+        if(!forest && (Time.frameCount%15==0))
+        {
+            var manager=FindObjectOfType<InstancingManager>();
+            if(manager) forest=manager.gameObject.AddComponent<WorldForest>();
+        }
+        if(!sun || !sun.isActiveAndEnabled || Time.frameCount%90==0)
+        {
+            sun=null;
+            foreach(var light in FindObjectsOfType<Light>())
+                if(light.type==LightType.Directional && light.isActiveAndEnabled &&
+                    (!sun || light.intensity>sun.intensity)) sun=light;
+        }
+        if(sun)
+        {
+            RenderSettings.sun=sun;
+            sun.shadows=LightShadows.Soft;
+            sun.shadowStrength=1f;
+        }
+        var horizon=Shader.GetGlobalColor("_SkyLowerColor");
+        RenderSettings.fog=true;
+        RenderSettings.fogMode=FogMode.ExponentialSquared;
+        RenderSettings.fogDensity=.00235f;
+        horizon=Color.Lerp(horizon,Shader.GetGlobalColor("_SkyMiddleColor"),.39f);
+        LocalLights(camera.transform.position);
+        DrawMist(camera,horizon);
+        RenderSettings.fogColor=(horizon.maxColorComponent>0 ? horizon.gamma : RenderSettings.ambientEquatorColor);
+    }
+}

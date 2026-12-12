@@ -257,3 +257,13 @@ Local fixes (uncommitted):
 - `StockMenuMetalProbe.cs` / `report_hosted.py`: per-pass `LightMode` tags are logged against an allowlist and reported as `particleLightModes`. These tags identify the pass role regardless of name. The C# has not been compiled locally.
 
 Next: run the private workflow again on these changes, then read `unsupportedPlatforms[*].targetIds` and `particleLightModes`.
+
+### Run 48901971891 (commit 67c25d6) and the Editor's message strings
+
+Verified: the particle probe reported LightModes `[none]`, `DepthNormalsOnly` and `DepthOnly` for the 3 surviving passes, so `ShadowCaster` and `GBuffer` are absent. The unsupported-platform error was emitted under `UnityEditor.BuildPipeline:BuildPlayer`. The loose fallback matched it but kept no platform name or number.
+
+The Linux 2022.3.62f2 Editor binary contains exactly three "Unsupported platform" messages. Only `unsupported platform: couldn't get group name for target %i` contains "for target", so the hosted message is this one. The decoder missed its number because it accepted at most 6 digits. Hypothesis: the value is an invalid or uninitialised `BuildTargetPlatform` (7–10 digits). The native pattern now accepts up to 10 digits. The next hosted run should report it as `targetId`.
+
+### Offline iPhone export
+
+See [test coverage and outstanding diagnostics](LinuxPreview/OFFLINE_CHECKS.md) for the later Menu, Tutorial and Main runs. The private macOS workflow template is in [LinuxPreview/ci](LinuxPreview/ci/private-ipa.yml). Keep the Unity export and binaries in private storage.
