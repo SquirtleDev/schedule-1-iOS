@@ -34,3 +34,13 @@ The game opened a tutorial from the menu, wrote a checkpoint, reopened it throug
 - Check item pickup, drag, split, packaging, inventory, phone, vehicles, controller switching and the layout editor on iPhone. Check persistence after force quitting only after a save finishes.
 - Verify lighting under roofs, distant terrain, NPC skin and clothing, player customization, water fill height and the loading screen on Metal. Check memory use and frame time on hardware.
 - The mobile fog implementation renders the atmospheric effect in the camera pass. Rendering the original unsupported box surfaces would cover the scene with shader errors. The material replacements approximate the original shaders.
+
+## Metal shader checks
+
+Unity compiled 12 avatar programs, two liquid programs, four atmosphere programs and two sky programs without warnings. The editor reported 65 other shader warnings, including 36 unsupported shaders such as LiquidVolume/DepthPrePass, 28 Sort threadgroup memory warnings and one URP StencilDeferred truncation. These diagnostics remain relevant to testing on a physical device.
+
+## Build 5 release
+
+[Mac build](https://github.com/heyskylo/schedule-1-ios-build/actions/runs/49062522038) · [Unsigned IPA](https://github.com/heyskylo/schedule-1-ios-build/releases/tag/ipa-49062522038-1)
+
+The ARM64 app and framework compiled and linked. The downloaded IPA is 760,992,234 bytes and reports build 5. All 102 data files, including 73 Raw files, matched the Unity export by SHA-256. The IPA requires signing and provisioning before use on iPhone.

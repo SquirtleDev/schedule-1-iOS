@@ -32,4 +32,10 @@ jobs:
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
         working-directory: Tools/MonoAudit/LinuxPreview/ci
-        run: python3 upload_drive.py "$RUNNER_TEMP/Schedule-Offline-unsigned.ipa" receipt.pem
+        run: |
+          set -euo pipefail
+          tag=$(cat ipa.tag)
+          [[ "$tag" =~ ^ipa-[0-9]+-[0-9]+$ ]]
+          file="$RUNNER_TEMP/Schedule-Offline-$tag-unsigned.ipa"
+          mv "$RUNNER_TEMP/Schedule-Offline-unsigned.ipa" "$file"
+          python3 upload_drive.py "$file" receipt.pem
