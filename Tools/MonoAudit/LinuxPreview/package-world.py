@@ -6,6 +6,7 @@ import plistlib
 import re
 import sys
 import zipfile
+from check_export_textures import verify as verify_textures
 
 src, archive = map(Path, sys.argv[1:])
 root = src/'Xcode'
@@ -14,6 +15,7 @@ def require(condition, message):
         sys.exit(message)
 
 require('WORLD Xcode project exported' in (src/'editor.log').read_text(errors='replace'), 'Missing successful Unity export')
+verify_textures(root/'Data')
 pbx = (root/'Unity-iPhone.xcodeproj/project.pbxproj').read_text()
 for expected in ['ScheduleDocumentPicker.mm in Sources','UniformTypeIdentifiers.framework in Frameworks',
                  'ARCHS = arm64;', 'SDKROOT = iphoneos;', 'IPHONEOS_DEPLOYMENT_TARGET = 16.0;']:

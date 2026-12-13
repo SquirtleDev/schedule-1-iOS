@@ -53,3 +53,9 @@ Unity compiled 12 avatar programs, two liquid programs, four atmosphere programs
 [Mac build](https://github.com/heyskylo/schedule-1-ios-build/actions/runs/49062522038) · [Unsigned IPA](https://github.com/heyskylo/schedule-1-ios-build/releases/tag/ipa-49062522038-1)
 
 The ARM64 app and framework compiled and linked. The downloaded IPA is 760,992,234 bytes and reports build 5. All 102 data files, including 73 Raw files, matched the Unity export by SHA-256. The IPA requires signing and provisioning before use on iPhone.
+
+## Build 6 Metal export
+
+Unity exported all three scenes. Metal compiled 12 avatar programs, six face programs and two each for liquid and the beam fallback without warnings. The editor reported 63 shader warnings elsewhere, including 28 Sort threadgroup memory warnings and unsupported desktop passes. These still need device checks.
+
+The final iOS export includes 4096 × 4096 textures with 13 mip levels for the RV exterior, RV interior and bungalow exterior. Both the Unity import and the serialized Texture2D records passed the checks.

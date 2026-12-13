@@ -90,6 +90,13 @@ public static class WorldIOSBuild
         PlayerSettings.SetArchitecture(BuildTargetGroup.iOS,1);
         PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.iOS,false);
         PlayerSettings.SetGraphicsAPIs(BuildTarget.iOS,new[]{GraphicsDeviceType.Metal});
+        foreach(var name in new[]{"rv_Main_AlbedoTransparency","rv_Interior_AlbedoTransparency","bungalow_exterior_Base_Color"})
+        {
+            var map=AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Texture2D/"+name+".png");
+            if(!map || map.width!=4096 || map.height!=4096)
+                throw new BuildFailedException("Expected 4096x4096 for "+name+", got "+map?.width+"x"+map?.height);
+            Debug.Log($"WORLD texture {name} {map.width}x{map.height} {map.format}");
+        }
         RegisterCurvyLoaders();
         var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
             scenes=scenes, target=BuildTarget.iOS, locationPathName=output, options=BuildOptions.None
