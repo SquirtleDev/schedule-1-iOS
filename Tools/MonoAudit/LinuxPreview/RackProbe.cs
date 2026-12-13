@@ -30,6 +30,32 @@ public static class RackProbe
         var canvas=slot.GetComponentInParent<Canvas>();
         return RectTransformUtility.WorldToScreenPoint(canvas.renderMode==RenderMode.ScreenSpaceOverlay?null:canvas.worldCamera,slot.Rect.TransformPoint(slot.Rect.rect.center));
     }
+    static void CheckConversation()
+    {
+        foreach(var entry in Object.FindObjectsOfType<ScheduleOne.Quests.QuestEntry>(true))
+        {
+            if(entry.Title!="Talk to Uncle Nelson outside") continue;
+            var ev=entry.onStart;
+            var controller=ev.GetPersistentTarget(0) as ScheduleOne.Dialogue.DialogueController;
+            if(!controller || ev.GetPersistentMethodName(0)!="SetOverrideContainer")
+                throw new System.Exception("Missing Nelson callback");
+            // Resolve Unity's serialized callback without executing it or modifying the quest.
+            var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            var prepare=typeof(UnityEngine.Events.UnityEventBase).GetMethod("PrepareInvoke",flags);
+            var calls=(System.Collections.IList)prepare.Invoke(ev,null);
+            foreach(object call in calls)
+            {
+                var arg=call.GetType().GetField("m_Arg1",flags)?.GetValue(call) as ScheduleOne.Dialogue.Conversation;
+                if(arg && arg.name=="UncleNelson_Tutorial_Morning")
+                {
+                    Debug.Log("RACK verified Nelson listener "+arg.name+" initial="+controller.OverrideContainer);
+                    return;
+                }
+            }
+            throw new System.Exception("Unity could not bind Nelson's morning conversation");
+        }
+        throw new System.Exception("Missing Nelson quest");
+    }
     public static bool Tick(Camera eye)
     {
         if(!eye || lastFrame==Time.frameCount) return false;
@@ -38,6 +64,7 @@ public static class RackProbe
         {
             InputSystem.settings.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+            CheckConversation();
             screen=InputSystem.AddDevice<Touchscreen>();
             pad=WorldTouchPad.Create();
             interaction=Object.FindObjectOfType<InteractionManager>();
@@ -143,8 +170,39 @@ public static class RackProbe
             if(elapsed>=28)
             {
                 foreach(var slot in Object.FindObjectOfType<PlayerInventory>().hotbarSlots)
-                    if(HasTool(slot)) {Debug.Log("RACK drag verified");return true;}
+                    if(HasTool(slot))
+                    {
+                        Debug.Log("RACK drag verified");
+                        start=new Vector2(Screen.width*.5f,Screen.height-8);
+                        Contact(10,start,TouchPhase.Began);
+                        Next(5);return false;
+                    }
                 throw new System.Exception("Trimmers did not arrive in the hotbar");
+            }
+        }
+        else if(stage==5)
+        {
+            if(elapsed==3) Contact(10,start,TouchPhase.Ended);
+            if(elapsed>14 && (!ui || !ui.IsOpen))
+            {
+                foreach(var slot in Object.FindObjectOfType<PlayerInventory>().SlotUIs)
+                    if(slot && HasTool(slot.assignedSlot))
+                    {
+                        end=Position(slot);
+                        Contact(11,end,TouchPhase.Began);
+                        Next(6);return false;
+                    }
+            }
+        }
+        else if(stage==6)
+        {
+            if(elapsed==3) Contact(11,end,TouchPhase.Ended);
+            if(elapsed>18)
+            {
+                var inv=Object.FindObjectOfType<PlayerInventory>();
+                if(!HasTool(inv.equippedSlot)) throw new System.Exception("Direct hotbar tap did not equip the trimmers");
+                Debug.Log("RACK hotbar tap verified");
+                return true;
             }
         }
         return false;

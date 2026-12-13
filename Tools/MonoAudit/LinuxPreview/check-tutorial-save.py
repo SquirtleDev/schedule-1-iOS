@@ -28,10 +28,11 @@ if '--rack' in sys.argv[3:]:
         return sum(item['Quantity'] for item in items if item['ID']=='trimmers')
     if tools(sys.argv[1])!=0 or tools(sys.argv[2])!=1:
         raise ValueError('Expected one new set of trimmers in the saved inventory')
-    for line in ('FLOW press MainMenu/Home/Bank/Panel/Continue','RACK drag verified',
+    for line in ('FLOW press MainMenu/Home/Bank/Panel/Continue','RACK verified Nelson listener UncleNelson_Tutorial_Morning',
+                 'RACK drag verified','RACK hotbar tap verified',
                  'Save complete!', 'SURVEY checkpoint persisted', 'FLOW exit 0'):
         if line not in log: raise ValueError('Missing test evidence '+line)
-    print('Verified Continue, movement, rack transfer and saved inventory')
+    print('Verified Continue, Nelson binding, movement, rack transfer, hotbar tap and saved inventory')
     sys.exit(0)
 for line in ('FLOW press MainMenu/Home/Bank/Panel/Continue','TOUCH moved=', 'released=True',
              'TOUCH jumpButton=True','STORY phone frame=96 open=True','STORY phone frame=124 open=False',

@@ -49,6 +49,7 @@ public static class WorldIOSBuild
             "Assets/DeviceEffects.cs",
             "Assets/WorldTouchPad.cs",
             "Assets/DeviceMenu.cs",
+            "Assets/DeviceSettings.cs","Assets/DeviceFace.shader","Assets/DeviceBeam.shader","Assets/Resources/DeviceUI/TouchReference.bytes",
             "Assets/DeviceAvatar.shader",
             "Assets/DeviceLiquid.shader",
             "Assets/Plugins/TutorialStorage.dll",
@@ -77,7 +78,7 @@ public static class WorldIOSBuild
             throw new BuildFailedException("Use a new absolute path for PRIVATE_WORLD_XCODE");
         PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS,"com.monoaudit.privateworld");
         PlayerSettings.bundleVersion = "0.4.7";
-        PlayerSettings.iOS.buildNumber = "5";
+        PlayerSettings.iOS.buildNumber = "6";
         PlayerSettings.iOS.targetOSVersionString = "16.0";
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
         PlayerSettings.allowedAutorotateToLandscapeLeft = true;
@@ -100,6 +101,12 @@ public static class WorldIOSBuild
         project.ReadFromFile(pathToProject);
         project.AddFrameworkToProject(project.GetUnityFrameworkTargetGuid(),"UniformTypeIdentifiers.framework",false);
         project.WriteToFile(pathToProject);
+        var plist=new PlistDocument();
+        var info=Path.Combine(output,"Info.plist");
+        plist.ReadFromFile(info);
+        plist.root.SetBoolean("UIFileSharingEnabled",true);
+        plist.root.SetBoolean("LSSupportsOpeningDocumentsInPlace",true);
+        plist.WriteToFile(info);
         Debug.Log("WORLD Xcode project exported to "+output);
     }
 }

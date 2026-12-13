@@ -9,19 +9,21 @@ To install, select the Unity-iPhone target and your team in Signing &
 Capabilities. Replace com.monoaudit.privateworld with your provisioned
 app ID. Select a connected iPhone and use Product > Run.
 
-Play in landscape. Move with the left stick and swipe open space to look.
-Use appears when the reticle is over an interactable. Phone opens the phone.
-Tap and drag directly on inventory and task screens. Drive with the Gas and
-Brake pedals. Park is the handbrake. The green rings pulse red and blue
-when the player has an active pursuit level. Controllers with an iOS light
-receive the same colors.
+Play in landscape. Tap the gear on the main menu for frame rate, frame time,
+Unity memory usage and autosaves. The default interval is five minutes.
+Session.log in the app's Documents folder starts over on each launch.
 
-Tap Edit and drag a control to reposition it. Select a control before
-adjusting Size or Button opacity. HUD opacity affects all controls.
-Dock high or Dock low moves the toolbar. Tap On foot to cycle through
-layouts. Full shows the additional directional shortcuts. Tap Xbox to
-switch to PlayStation symbols. Done saves the layout. Reset restores
-defaults. Move speed adjusts stick response, not the character's speed.
+Swipe empty space to turn. Push the stick farther to sprint. Tap a hotbar
+slot to equip it. Tap the hand to interact or use the equipped item. Hold
+the eye for secondary action. Tap the jump icon to jump or hold to crouch.
+Tap the phone or flashlight to toggle it. In a vehicle use the left stick
+to steer, the upper and lower chevrons to accelerate and reverse, the brake
+to stop and the door to exit. Tap or drag directly in task and inventory
+screens. Tap the top center to pause during play or go back from a panel.
+
+Pause to use Save or Edit. Drag buttons in Edit and adjust their size and
+opacity. Dock high or Dock low moves the toolbar. On foot and Driving select
+the layout to edit. Done saves the layout. Reset restores the defaults.
 
 Use Save after the scene has finished loading. Wait for save completion
 before leaving. The tutorial writes to TutorialProgress inside the slot.
@@ -34,7 +36,7 @@ It uses the game's local TempPlayer save folder. Steam accounts, online
 lobbies and the Steam overlay are unavailable. The device keyboard replaces
 Steam gamepad text entry. It still needs an iPhone test.
 
-The preview uses reduced textures, replacement sky, cloud and ocean shaders, approximate
+The preview uses streamed textures, replacement sky, cloud and ocean shaders, approximate
 materials, forward rendering with shadows, local light glow and ray-marched fog.
 The RV uses a powered LED surface and sunlight through its side windows.
 The beam position varies with the time of day.

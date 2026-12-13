@@ -24,7 +24,18 @@ public sealed class TutorialStart : MonoBehaviour
         if(objectives==null) objectives=FindObjectsOfType<QuestEntry>(true);
         foreach(var entry in objectives)
         {
-            if(!entry || entry.State!=EQuestState.Active || !entry.AutoComplete) continue;
+            if(!entry || entry.State!=EQuestState.Active) continue;
+            // A save can resume after the one-time onStart callback. Only replay
+            // the bound conversation switch for this specific stale dialogue.
+            if(entry.Title=="Talk to Uncle Nelson outside" && entry.onStart.GetPersistentEventCount()==1 &&
+                entry.onStart.GetPersistentMethodName(0)=="SetOverrideContainer" &&
+                entry.onStart.GetPersistentTarget(0) is ScheduleOne.Dialogue.DialogueController controller &&
+                controller && controller.OverrideContainer && controller.OverrideContainer.name=="UncleNelson_TasksNotDone")
+            {
+                entry.onStart.Invoke();
+                Debug.Log("Restored tutorial conversation "+controller.OverrideContainer);
+            }
+            if(!entry.AutoComplete) continue;
             if(entry.Title.StartsWith("Respond to your customers",System.StringComparison.Ordinal))
             {
                 int count=Contract.Contracts.Count;

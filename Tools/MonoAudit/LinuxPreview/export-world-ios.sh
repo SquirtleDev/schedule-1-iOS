@@ -21,5 +21,5 @@ docker run --name "world-ios-${out##*.}" --memory=14g --memory-swap=14g --rm \
     unityci/editor@sha256:a23b90ef5e6f25e730d06f72e5d77e3ca4c40610d1ab83e4be85ddcccf6e6646 \
     unity-editor -nographics -quit -buildTarget iOS -projectPath /private/project \
     -executeMethod WorldIOSBuild.Export -logFile /private/output/editor.log \
-    -job-worker-count 3 -overrideMaxTextureSize 512
+    -job-worker-count 3
 test -s "$out/Xcode/Unity-iPhone.xcodeproj/project.pbxproj"

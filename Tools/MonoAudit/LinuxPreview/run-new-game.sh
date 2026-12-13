@@ -19,10 +19,10 @@ if [[ $# == 1 ]]; then
 fi
 echo "$testdir"
 cp "$here/NewGameTest.cs" "$here/TouchProbe.cs" "$here/RackProbe.cs" "$world/preview/Assets/Editor/"
-cp "$here/WorldForwardCamera.cs" "$here/WorldTouchPad.cs" "$world/preview/Assets/"
-exec docker run --rm --memory=14g --memory-swap=14g --hostname unitybox --mac-address 02:42:ac:11:00:42 \
+cp "$here/WorldForwardCamera.cs" "$here/WorldTouchPad.cs" "$here/DeviceMenu.cs" "$here/DeviceSettings.cs" "$here/TutorialStart.cs" "$world/preview/Assets/"
+exec docker run --rm --memory=16g --memory-swap=16g --hostname unitybox --mac-address 02:42:ac:11:00:42 \
  -v "$root/tools/unity/Data/MonoBleedingEdge/lib/mono/4.5/System.Windows.Forms.dll:/opt/unity/Editor/Data/NetStandard/compat/2.1.0/shims/netfx/System.Windows.Forms.dll:ro" \
- -e PRIVATE_RACK="${PRIVATE_RACK:-0}" -e PRIVATE_READ_STORY="${PRIVATE_READ_STORY:-0}" -e PRIVATE_RV_ONLY="${PRIVATE_RV_ONLY:-0}" -e PRIVATE_TUTORIAL="${PRIVATE_TUTORIAL:-0}" -e PRIVATE_NEW_GAME=1 -v "$root/unity-lic:/root/.local/share/unity3d" -v "$root/unity-cfg:/root/.config/unity3d" \
+ -e PRIVATE_ISOLATE="${PRIVATE_ISOLATE:-0}" -e PRIVATE_RACK="${PRIVATE_RACK:-0}" -e PRIVATE_READ_STORY="${PRIVATE_READ_STORY:-0}" -e PRIVATE_RV_ONLY="${PRIVATE_RV_ONLY:-0}" -e PRIVATE_TUTORIAL="${PRIVATE_TUTORIAL:-0}" -e PRIVATE_NEW_GAME=1 -v "$root/unity-lic:/root/.local/share/unity3d" -v "$root/unity-cfg:/root/.config/unity3d" \
  -v "$testdir/TVGS:/root/.config/unity3d/TVGS" -v "$root:$root" \
  unityci/editor@sha256:a23b90ef5e6f25e730d06f72e5d77e3ca4c40610d1ab83e4be85ddcccf6e6646 unity-editor \
  -batchmode -projectPath "$world/preview" -executeMethod NewGameTest.Run -logFile "$testdir/editor.log" --burst-disable-compilation -job-worker-count 3

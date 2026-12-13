@@ -23,6 +23,16 @@ public sealed class WorldForwardCamera : MonoBehaviour
         if(fixtures==null || Time.unscaledTime>=nextRefresh)
         {
             nextRefresh=Time.unscaledTime+2;
+            foreach(var rocker in FindObjectsOfType<ScheduleOne.Decoration.RockerSwitch>())
+            {
+                if(!rocker.GetComponentInParent<ScheduleOne.ObjectScripts.PackagingStation>()) continue;
+                var indicator=rocker.GetComponentInChildren<Light>(true);
+                if(!indicator || indicator.type!=LightType.Point) continue;
+                // The indicator sits within centimetres of the counter. URP's inverse
+                // square attenuation turns the original five-unit light into a flare.
+                indicator.intensity=Mathf.Min(indicator.intensity,.018f);
+                indicator.range=Mathf.Min(indicator.range,.12f);
+            }
             fixtures=FindObjectsOfType<ScheduleOne.DevUtilities.OptimizedLight>();
         }
         foreach(var fixture in fixtures)
@@ -78,6 +88,50 @@ public sealed class WorldForwardCamera : MonoBehaviour
                 r.forceRenderingOff=true;
     }
     Camera previous;
+    ScheduleOne.CharacterCreator.CharacterCreator creator;
+    ScheduleOne.Cutscenes.IntroManager intro;
+    bool creating, playingIntro;
+    CameraClearFlags savedClear;
+    Color savedColor;
+    Camera portraitCamera;
+    void CheckPresentation(Camera camera)
+    {
+        if(previous!=camera)
+        {
+            creator=FindObjectOfType<ScheduleOne.CharacterCreator.CharacterCreator>(true);
+            intro=FindObjectOfType<ScheduleOne.Cutscenes.IntroManager>(true);
+        }
+        bool open=creator && creator.IsOpen;
+        bool playing=intro && intro.isActiveAndEnabled && intro.IsPlaying;
+        if(!open && portraitCamera)
+        {
+            portraitCamera.clearFlags=savedClear;
+            portraitCamera.backgroundColor=savedColor;
+            portraitCamera=null;
+        }
+        if(open && portraitCamera!=camera)
+        {
+            portraitCamera=camera;
+            savedClear=camera.clearFlags;
+            savedColor=camera.backgroundColor;
+            camera.clearFlags=CameraClearFlags.SolidColor;
+            camera.backgroundColor=new Color(.12f,.12f,.13f);
+        }
+        if((open || playing) && (previous!=camera || open!=creating || playing!=playingIntro))
+        {
+            var planes=GeometryUtility.CalculateFrustumPlanes(camera);
+            foreach(var renderer in FindObjectsOfType<MeshRenderer>())
+            {
+                if(!renderer.enabled || !GeometryUtility.TestPlanesAABB(planes,renderer.bounds)) continue;
+                var material=renderer.sharedMaterial;
+                if(!material || !material.shader || !material.shader.isSupported ||
+                    material.shader.name=="Hidden/InternalErrorShader")
+                    Debug.LogWarning("Presentation material "+renderer.name+" "+material+" "+renderer.bounds);
+            }
+        }
+        creating=open;
+        playingIntro=playing;
+    }
     Volume grade;
     static Color ColorMax(Color value, Color minimum) => new Color(
         Mathf.Max(value.r,minimum.r),Mathf.Max(value.g,minimum.g),Mathf.Max(value.b,minimum.b));
@@ -100,6 +154,7 @@ public sealed class WorldForwardCamera : MonoBehaviour
         if (scene != "Main" && scene != "Tutorial") { previous=null; return; }
         var camera = Camera.main;
         if (!camera) return;
+        if(scene=="Main") CheckPresentation(camera);
         RouteFog(camera);
         if (camera!=previous)
         {
@@ -158,7 +213,7 @@ public sealed class WorldForwardCamera : MonoBehaviour
         RenderSettings.fogDensity=.00235f;
         horizon=Color.Lerp(horizon,Shader.GetGlobalColor("_SkyMiddleColor"),.39f);
         LocalLights(camera.transform.position);
-        DrawMist(camera,horizon);
+        if(!creating) DrawMist(camera,horizon);
         RenderSettings.fogColor=(horizon.maxColorComponent>0 ? horizon.gamma : RenderSettings.ambientEquatorColor);
     }
 }

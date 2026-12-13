@@ -45,7 +45,6 @@ for base in ('rv_Benchtop','rv_Cabinet','rv_Sink','rv_Interior','rv_Floor','rv_W
     for path in (assets/'Texture2D').glob(base+'_*.png.meta'):
         s=field(path.read_text(),'ignoreMipmapLimit',1)
         s=field(s,'aniso',4)
-        s=field(s,'maxTextureSize',512)
         write(path,s)
 for name in ['WorldForwardCamera.cs']:
     write(assets/name,Path(__file__).with_name(name).read_text())

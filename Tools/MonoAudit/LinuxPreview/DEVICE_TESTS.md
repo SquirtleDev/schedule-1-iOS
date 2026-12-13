@@ -1,10 +1,12 @@
-# iPhone build 5
+# iPhone build 6
 
 ## Playing in landscape
 
-Use the left stick for movement. Swipe empty space to turn while holding the stick. Aim at an object to reveal Use. Tap or drag on slots in the inventory. Task and phone screens use a direct pointer. Driving replaces the walking buttons with steering, Gas, Brake, Park and Exit. The touch rings glow green and alternate red and blue in pursuit. Connected controllers with an iOS light also receive color changes.
+Use the menu gear to toggle FPS and frame time with Unity memory statistics. Autosave defaults to five minutes and supports one, three, five and ten minutes. Copy Session.log from Documents before relaunching.
 
-Tap Edit to move buttons. Dock high or Dock low moves the toolbar out of the way. Select the button before adjusting its size or opacity. HUD opacity affects all buttons. Move speed adjusts stick sensitivity and Look speed adjusts swipe sensitivity. Choose fixed or floating movement, switch between Xbox and PlayStation icons and cycle through control layouts to edit them. Tap Done to save. Reset restores the defaults.
+Swipe open space to turn. Push the stick fully to sprint. Tap a hotbar slot to equip it. Use the hand for nearby interaction or primary action and hold the eye for secondary action. Tap jump or hold it to crouch. In a vehicle use the pedal ends for forward and reverse. Tap the top center to pause or go back. Use a finger directly on inventories and task screens.
+
+Pause and tap Edit to move buttons, resize them or adjust opacity. Choose On foot or Driving to edit each layout. Done saves the layout. Reset restores the defaults. The artwork is fixed.
 
 ## Staging after the offline export setup
 
@@ -24,7 +26,14 @@ To exercise a real item transfer, run `PRIVATE_TUTORIAL=1 PRIVATE_RACK=1 bash ru
 
 Run `python3 check-tutorial-save.py "$firstRun" "$rackRun" --rack` to compare inventory, position, rotation and quest identity across the two saves.
 
-## Linux checks
+## Build 6 Linux checks
+
+- The isolated Continue run resolved the serialized morning conversation while Nelson still had the unfinished-tasks override. It opened the RV rack, dragged trimmers into the hotbar, equipped them by touch and saved. The saved inventory increased by one set of trimmers. Quest identity, position and rotation passed the comparison. The listener check inspects the argument without firing the event.
+- A new game with the prologue skipped reached the intro and character creator. The RV headlight and the creator room lamp both generated hidden meshes using an unsupported VLB shader. The mobile pass suppresses these cones and leaves the spotlights in place. All ten intro captures, the creator, home and loading images had zero pixels above the bright magenta threshold. Use PRIVATE_ISOLATE=1 for renderer isolation in a failing capture.
+- After the intro, simulated input moved the player 1.884 units, turned the camera, jumped 0.470 units and opened and closed the phone. The game saved and returned to Menu. The test originally removed its simulated touchscreen before UI teardown, causing pressure-read exceptions. It now leaves the device connected until process exit. This cleanup change still needs a repeat test. A destroyed NPCSignal_UseVendingMachine callback also logged an exception during scene exit.
+- The Linux preview reduces background mip levels for the software renderer. The staged iOS project streams mips with a 640 MB budget and no global mip limit. All 1,673 large Texture2D PNG imports allowed the source dimensions. Device memory use remains unmeasured.
+
+## Build 5 Linux baseline
 
 The game opened a tutorial from the menu, wrote a checkpoint, reopened it through Continue and saved the new position and rotation. The first active quest and its ID survived. The second test moved and turned simultaneously, jumped and toggled the phone. The rack test initially opened the storage UI but failed the transfer. With the pointer synchronized to the queued mouse events, it moved one set of trimmers into the hotbar and saved it in slot one. The quest retained its original ID. The original task conditions remain in the game. The menu survey found both title sprites and the runtime material survey found the new skin and liquid shaders. Diagnostic hill views move the camera only after the save. They do not progress the player.
 
@@ -35,7 +44,7 @@ The game opened a tutorial from the menu, wrote a checkpoint, reopened it throug
 - Verify lighting under roofs, distant terrain, NPC skin and clothing, player customization, water fill height and the loading screen on Metal. Check memory use and frame time on hardware.
 - The mobile fog implementation renders the atmospheric effect in the camera pass. Rendering the original unsupported box surfaces would cover the scene with shader errors. The material replacements approximate the original shaders.
 
-## Metal shader checks
+## Build 5 Metal baseline
 
 Unity compiled 12 avatar programs, two liquid programs, four atmosphere programs and two sky programs without warnings. The editor reported 65 other shader warnings, including 36 unsupported shaders such as LiquidVolume/DepthPrePass, 28 Sort threadgroup memory warnings and one URP StencilDeferred truncation. These diagnostics remain relevant to testing on a physical device.
 

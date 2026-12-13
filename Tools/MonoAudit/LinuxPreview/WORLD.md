@@ -50,7 +50,7 @@ bash "$d/export-world-ios.sh" "$ios_project"
 
 The overlay builds from the supplied Mono assembly and installs the native save picker instead of the desktop file dialogs. It does not apply the batch timing patch. It also checks Tutorial against the original level2 before dropping 30 empty records. The two MP4s retain the original H.264 frames and use AAC audio. The scene build callback expects two players in Main and three in Tutorial. The original MOVs remain in the project archive. The Linux Editor cannot decode those MOVs.
 
-The iPhone export uses Metal, ARM64, IL2CPP, a private placeholder bundle identifier, a 512 texture size limit and iOS 16. The output directory contains editor.log. Require a successful build, the WORLD Xcode project exported log entry and a nonempty Xcode/Unity-iPhone.xcodeproj/project.pbxproj. An Xcode project still requires a Mac, an appropriate signing team and device testing. Check shader compatibility, the native picker, platform services, controls and memory on device. Keep exports and logs private.
+The iPhone export uses Metal, ARM64, IL2CPP, a private placeholder bundle identifier, streamed mipmaps with native RV and bungalow resolution and iOS 16. The output directory contains editor.log. Require a successful build, the WORLD Xcode project exported log entry and a nonempty Xcode/Unity-iPhone.xcodeproj/project.pbxproj. An Xcode project still requires a Mac, an appropriate signing team and device testing. Check shader compatibility, the native picker, platform services, controls and memory on device. Keep exports and logs private.
 
 ## Rendering and packaging checks
 

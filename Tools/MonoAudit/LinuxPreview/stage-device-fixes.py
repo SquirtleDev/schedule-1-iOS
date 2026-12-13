@@ -80,6 +80,77 @@ for key in (b'Cash_Balance',b'Total_Money'):
         else: raise ValueError(key)
 write(scene,data)
 quality=project/'ProjectSettings/QualitySettings.asset'
-write(quality,quality.read_bytes().replace(b'globalTextureMipmapLimit: 3',b'globalTextureMipmapLimit: 1'))
 if (assets/'Plugins/iOS/ScheduleDocumentPicker.mm').exists():
     write(assets/'Plugins/iOS/DeviceLight.mm',(here/'DeviceLight.mm').read_bytes())
+
+# The face is a transparent overlay on top of the opaque body mesh.
+shader('DeviceFace','fff738c00b4f4c77816c54a63cd1a47a',['Material/Face.mat'])
+# VLB creates hidden meshes from the config, not the renderer materials
+# serialized in the scenes. Point both quality levels at the mobile pass.
+beam='8bcf8c3688504d3e8523d7110feb61a2'
+shader('DeviceBeam',beam,['Material/VLBDummyMaterialSD.mat','Material/VLBDummyMaterialHD.mat'])
+config=assets/'Resources/VLBConfigOverride.asset'
+text,n=re.subn(r'(?m)^(  _BeamShader(?:HD)?: ).*',r'\g<1>{fileID: 4800000, guid: '+beam+', type: 3}',config.read_text())
+assert n==2
+write(config,text.encode())
+write(assets/'DeviceSettings.cs',(here/'DeviceSettings.cs').read_bytes())
+write(ui/'TouchReference.bytes',(here/'TouchReference.png').read_bytes())
+for name in ['MenuTitle','discord','twitter','reddit','gear_icon']:
+    write(ui/(name+'.png'),(assets/'Texture2D'/(name+'.png')).read_bytes())
+for name in ['Wheat','Shrub','Shrub No wind']:
+    mat=assets/'Material'/(name+'.mat')
+    s=mat.read_text()
+    s=re.sub(r'(?m)^  - _ALPHATEST_ON\n','',s)
+    s=re.sub(r'(?m)^  m_ValidKeywords:(?: \[\])?$', '  m_ValidKeywords:\n  - _ALPHATEST_ON',s)
+    s=re.sub(r'(?m)^  m_CustomRenderQueue: .*','  m_CustomRenderQueue: 2450',s)
+    s=s.replace('  stringTagMap: {}','  stringTagMap:\n    RenderType: TransparentCutout').replace('RenderType: Opaque','RenderType: TransparentCutout')
+    for prop,value in [('_AlphaClip','1'),('_Cull','0'),('_Cutoff','0.37')]:
+        s=re.sub(r'(?m)^(    - '+prop+': ).*',r'\g<1>'+value,s)
+    write(mat,s.encode())
+
+# Unity resolves object arguments by assembly-qualified name before binding
+# persistent listeners. The recovered conversation and call classes live in Game.
+for name in ['Tutorial','Main','Menu']:
+    path=assets/'Scenes'/(name+'.unity')
+    s=path.read_bytes()
+    for typ in [b'ScheduleOne.Dialogue.Conversation',b'ScheduleOne.ScriptableObjects.PhoneCallData']:
+        prefix=b'm_ObjectArgumentAssemblyTypeName: '+typ+b', '
+        s=s.replace(prefix+b'Assembly-CSharp',prefix+b'ScheduleOne.Game')
+    write(path,s)
+# Runtime changes made before Play are lost when Unity reloads the scene.
+# Set all Linux test tiers before launching the software renderer.
+ios=(assets/'Plugins/iOS/DeviceLight.mm').exists()
+limit=b'0' if ios else b'3'
+write(quality,re.sub(rb'globalTextureMipmapLimit: [0-9]+',b'globalTextureMipmapLimit: '+limit,quality.read_bytes()))
+# Keep native source resolution in the build. Stream mip levels by projected
+# screen size instead of forcing the entire world into memory at full detail.
+import struct
+for path in (assets/'Texture2D').glob('*.png'):
+    with path.open('rb') as f:
+        header=f.read(24)
+    if header[:4]!=b'\x89PNG' or max(struct.unpack('>II',header[16:]))<1024: continue
+    meta=path.with_suffix('.png.meta')
+    text=meta.read_bytes()
+    # Repair existing staged imports as well as future exports. Interior
+    # maps had a separate 512 cap in both default and platform settings.
+    native=min(16384,1 << (max(struct.unpack('>II',header[16:]))-1).bit_length())
+    text=re.sub(rb'maxTextureSize: (\d+)',lambda m:b'maxTextureSize: '+str(max(native,int(m[1]))).encode(),text)
+    if b'enableMipMap: 1' not in text:
+        write(meta,text)
+        continue
+    text=text.replace(b'streamingMipmaps: 0',b'streamingMipmaps: 1')
+    if path.stem.startswith(('rv_','bungalow_')):
+        text=text.replace(b'streamingMipmapsPriority: 0',b'streamingMipmapsPriority: 3')
+        text=text.replace(b'ignoreMipmapLimit: 0',b'ignoreMipmapLimit: 1')
+    if ios and b'buildTarget: iPhone' not in text:
+        # The RV and bungalow retain ASTC 4x4. Stream other world maps at
+        # native resolution with ASTC 6x6 to bound graphics memory on iPhone.
+        block=re.search(rb'  - serializedVersion: 3\n    buildTarget: DefaultTexturePlatform\n(?:    [^\n]+\n)+',text)
+        if block and not path.stem.startswith(('rv_','bungalow_')):
+            iphone=block[0].replace(b'DefaultTexturePlatform',b'iPhone').replace(b'overridden: 0',b'overridden: 1')
+            iphone=re.sub(rb'textureFormat: -?\d+',b'textureFormat: 50',iphone)
+            text=text[:block.end()]+iphone+text[block.end():]
+    write(meta,text)
+q=re.sub(rb'streamingMipmapsMemoryBudget: \d+',b'streamingMipmapsMemoryBudget: 640',quality.read_bytes())
+q=re.sub(rb'streamingMipmapsMaxLevelReduction: \d+',b'streamingMipmapsMaxLevelReduction: 4',q)
+write(quality,q)

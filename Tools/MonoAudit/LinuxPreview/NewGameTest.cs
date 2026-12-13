@@ -13,6 +13,96 @@ using Object=UnityEngine.Object;
 public static class NewGameTest
 {
     const string Key="NewGameTest.Pending";
+    static bool loadShot;
+    static int introShots;
+    static float nextIntroShot;
+    // Diagnostic only. Restore every renderer before returning to the player loop.
+    static bool introChecked,creatorChecked;
+    static void Isolate(Camera eye,string label)
+    {
+        var candidates=Resources.FindObjectsOfTypeAll<Renderer>().Where(r=>r.gameObject.scene.IsValid() && r.gameObject.activeInHierarchy && r.enabled && !r.forceRenderingOff &&
+            (eye.cullingMask & (1<<r.gameObject.layer))!=0).ToArray();
+        var original=eye.targetTexture;
+        var active=RenderTexture.active;
+        var rt=RenderTexture.GetTemporary(192,96,24);
+        var sample=new Texture2D(192,96,TextureFormat.RGB24,false);
+        try
+        {
+            eye.targetTexture=rt;
+            int Measure()
+            {
+                eye.Render();
+                RenderTexture.active=rt;
+                sample.ReadPixels(new Rect(0,0,192,96),0,0);
+                sample.Apply();
+                return sample.GetPixels32().Count(c=>c.r>210 && c.b>210 && c.g<40);
+            }
+            int full=Measure();
+            foreach(var r in candidates) r.forceRenderingOff=true;
+            int empty=Measure();
+            Debug.Log($"ISOLATE {label} count={candidates.Length} full={full} empty={empty}");
+            if(empty>full/2 || full<10 || candidates.Length==0) return;
+            int lo=0, hi=candidates.Length;
+            while(hi-lo>1)
+            {
+                int mid=(lo+hi)/2;
+                for(int j=lo;j<mid;j++) candidates[j].forceRenderingOff=false;
+                int count=Measure();
+                for(int j=lo;j<mid;j++) candidates[j].forceRenderingOff=true;
+                if(count>5) hi=mid; else lo=mid;
+            }
+            var item=candidates[lo];
+            item.forceRenderingOff=false;
+            Debug.Log($"ISOLATE {label} single={Measure()} {item.GetType()} {PathOf(item.transform)} "+
+                string.Join(",",item.sharedMaterials.Select(m=>m?m.name+"/"+m.shader.name:"missing")));
+        }
+        finally
+        {
+            foreach(var r in candidates) if(r) r.forceRenderingOff=false;
+            eye.targetTexture=original;
+            RenderTexture.active=active;
+            RenderTexture.ReleaseTemporary(rt);
+            Object.Destroy(sample);
+        }
+    }
+    static void ScreenCheck(string name)
+    {
+        var eye=Camera.main;
+        if(!eye) eye=Object.FindObjectsOfType<Camera>().Where(c=>c.enabled && !c.targetTexture).OrderByDescending(c=>c.depth).FirstOrDefault();
+        if(!eye) return;
+        int w=1280,h=592;
+        var rt=RenderTexture.GetTemporary(w,h,24,RenderTextureFormat.ARGB32);
+        var prev=RenderTexture.active;
+        var target=eye.targetTexture;
+        float aspect=eye.aspect;
+        var overlays=Object.FindObjectsOfType<Canvas>().Where(c=>c.isRootCanvas && c.renderMode==RenderMode.ScreenSpaceOverlay).ToArray();
+        var tex=new Texture2D(w,h,TextureFormat.RGB24,false);
+        try
+        {
+            eye.targetTexture=rt;eye.aspect=(float)w/h;
+            foreach(var c in overlays) {c.renderMode=RenderMode.ScreenSpaceCamera;c.worldCamera=eye;c.planeDistance=eye.nearClipPlane+.05f;}
+            Canvas.ForceUpdateCanvases();
+            eye.Render();
+            RenderTexture.active=rt;
+            tex.ReadPixels(new Rect(0,0,w,h),0,0);
+            tex.Apply();
+            File.WriteAllBytes(Path.Combine(Application.persistentDataPath,name+".png"),tex.EncodeToPNG());
+            int pink=tex.GetPixels32().Count(c=>c.r>240 && c.g<16 && c.b>240);
+            Debug.Log($"CHECK captured {name} {eye.name} magentaPixels={pink} position={eye.transform.position}");
+            if(pink>w*h/100 && Environment.GetEnvironmentVariable("PRIVATE_ISOLATE")=="1")
+            {
+                if(name.StartsWith("Intro") && !introChecked) {introChecked=true;Isolate(eye,name);}
+                if(name=="Creation" && !creatorChecked) {creatorChecked=true;Isolate(eye,name);}
+            }
+            if(pink>w*h/1000) Debug.LogWarning("CHECK unexpected magenta in "+name);
+        }
+        finally
+        {
+            foreach(var c in overlays) c.renderMode=RenderMode.ScreenSpaceOverlay;
+            eye.targetTexture=target;eye.aspect=aspect;
+            RenderTexture.active=prev; RenderTexture.ReleaseTemporary(rt);Object.Destroy(tex);
+        }
+    }
     static void InspectScene()
     {
         foreach(var camera in Object.FindObjectsOfType<Camera>())
@@ -48,6 +138,9 @@ public static class NewGameTest
            Directory.Exists("/root/.config/unity3d/TVGS/Schedule I/Saves") != Resume)
             throw new InvalidOperationException("Needs a fresh test mount");
         EditorSceneManager.OpenScene("Assets/Scenes/Menu.unity");
+        // Software rendering duplicates the world in host RAM. This affects only
+        // the isolated Linux test player. Priority RV and bungalow maps opt out.
+        QualitySettings.globalTextureMipmapLimit=2;
         oldEnabled = EditorSettings.enterPlayModeOptionsEnabled;
         oldOptions = EditorSettings.enterPlayModeOptions;
         EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload | EnterPlayModeOptions.DisableSceneReload;
@@ -64,10 +157,30 @@ public static class NewGameTest
             Enumerable.Range(0,b.onClick.GetPersistentEventCount()).Any(i=>b.onClick.GetPersistentMethodName(i)==method))
             .OrderBy(b=>PathOf(b.transform),StringComparer.Ordinal).FirstOrDefault();
     }
+    static UnityEngine.InputSystem.Touchscreen menuScreen;
+    static Vector2 menuPos;
+    static int menuFrame;
+    static void MenuContact(UnityEngine.InputSystem.TouchPhase phase)
+    {
+        UnityEngine.InputSystem.InputSystem.QueueStateEvent(menuScreen,new UnityEngine.InputSystem.LowLevel.TouchState{touchId=9,position=menuPos,phase=phase});
+    }
     static void Press(Button b)
     {
         if(!b || !b.gameObject.activeInHierarchy || !b.interactable) throw new Exception("Unavailable button at step "+step);
         Debug.Log("FLOW press "+PathOf(b.transform));
+        if(step==0 && Resume)
+        {
+            UnityEngine.InputSystem.InputSystem.settings.editorInputBehaviorInPlayMode=UnityEngine.InputSystem.InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            UnityEngine.InputSystem.InputSystem.settings.backgroundBehavior=UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+            menuScreen=UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Touchscreen>();
+            var c=b.GetComponentInParent<Canvas>();
+            var r=(RectTransform)b.transform;
+            menuPos=RectTransformUtility.WorldToScreenPoint(c.renderMode==RenderMode.ScreenSpaceOverlay?null:c.worldCamera,r.TransformPoint(r.rect.center));
+            Debug.Log("MENU touch Continue "+menuPos);
+            menuFrame=Time.frameCount;
+            MenuContact(UnityEngine.InputSystem.TouchPhase.Began);
+            return;
+        }
         b.onClick.Invoke();
     }
     static void Finish(int code)
@@ -243,6 +356,11 @@ public static class NewGameTest
         try
         {
             EditorApplication.QueuePlayerLoopUpdate();
+            if(menuFrame>0 && Time.frameCount>=menuFrame+3)
+            {
+                menuFrame=0;
+                MenuContact(UnityEngine.InputSystem.TouchPhase.Ended);
+            }
             double now=EditorApplication.timeSinceStartup;
             if(started==0){started=now;next=now+4;}
             string scene=SceneManager.GetActiveScene().name;
@@ -253,7 +371,7 @@ public static class NewGameTest
             }
             if (!Rack && gameplayFrame>=0 && step==4 && !TouchProbe.Complete)
             {
-                if(now-started>950){Finish(3);return;}
+                if(now-started>1800){Finish(3);return;}
                 TouchProbe.Tick(Camera.main);
                 return;
             }
@@ -269,6 +387,14 @@ public static class NewGameTest
                 }
                 else if(now>next) Finish(6);
                 return;
+            }
+            if(!loadShot && !Resume && step==4 && scene=="Menu")
+            {
+                var screen=Object.FindObjectOfType<ScheduleOne.UI.LoadingScreen>();
+                if(screen && screen.IsOpen && screen.BackgroundImage1.sprite && screen.BackgroundImage1.color.a>.75f)
+                {
+                    loadShot=true; ScreenCheck("Loading");
+                }
             }
             if(now>=report)
             {
@@ -334,12 +460,18 @@ public static class NewGameTest
                         if (creator && creator.IsOpen)
                         {
                             Debug.Log("FLOW completing character creator with its current settings");
+                            ScreenCheck("Creation");
                             creator.Done();
                         }
                         else if ((intro && intro.IsPlaying) || PathOf(Camera.main.transform).Contains("/@Intro/"))
                         {
+                            if(introShots<12 && Time.time>=nextIntroShot)
+                            {
+                                ScreenCheck("Intro"+introShots++);
+                                nextIntroShot=Time.time+4;
+                            }
                             Debug.Log($"FLOW intro still active, game time={Time.time} scale={Time.timeScale}");
-                            if(now-introStarted>360) {Finish(5);return;}
+                            if(now-introStarted>780) {Finish(5);return;}
                         }
                         else if (Time.frameCount - loadedFrame >= 60)
                         {
@@ -425,10 +557,10 @@ public static class NewGameTest
                     }
                 }
             }
-            if(now-started>950 || (scene=="Menu" && now-started>60 && step<4)){Finish(3);return;}
+            if(now-started>1800 || (scene=="Menu" && now-started>60 && step<4)){Finish(3);return;}
             if(now<next || scene!="Menu")return;
             next=now+2;
-            if(step==0) InspectScene();
+            if(step==0){InspectScene();if(!Resume) ScreenCheck("Home");}
             if (Resume && step < 4)
             {
                 if(step==0)

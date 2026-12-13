@@ -71,7 +71,7 @@ public static class TouchProbe
         else if(age>36 && age<65)
         {
             if(Gamepad.current!=null && Gamepad.current.buttonSouth.isPressed) sawJump=true;
-            if(age==40) Contact(3,controls.JumpCenter,TouchPhase.Ended);
+            if(age==37) Contact(3,controls.JumpCenter,TouchPhase.Ended);
             peakHeight=Mathf.Max(peakHeight,camera.transform.position.y);
         }
         else if(age>=65 && age<125)
@@ -114,7 +114,8 @@ public static class TouchProbe
             bool released=pad!=null && !pad.buttonSouth.isPressed && pad.leftStick.ReadValue()==Vector2.zero && pad.rightStick.ReadValue()==Vector2.zero;
             Debug.Log($"TOUCH moved={difference.magnitude:F3} rotated={angle:F2} released={released}");
             Debug.Log($"TOUCH jumpButton={sawJump} rise={peakHeight-baseHeight:F3}");
-            InputSystem.RemoveDevice(screen);
+            // The UI module retains pointer state until teardown. Keep the synthetic
+            // device alive for the return to Menu in this isolated editor process.
             InputSystem.settings.editorInputBehaviorInPlayMode=oldRouting;
             InputSystem.settings.backgroundBehavior=oldBackground;
             Complete=true;
