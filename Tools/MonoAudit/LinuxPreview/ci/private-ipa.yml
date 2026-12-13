@@ -16,7 +16,7 @@ jobs:
         run: |
           set -euo pipefail
           xcodebuild -version
-          gh release download offline-v1 -p Schedule-Offline-Xcode.zip
+          gh release download offline-v2 -p Schedule-Offline-Xcode.zip
           gh api "repos/$GH_REPO/contents/Schedule-Offline-Xcode.zip.sha256?ref=$GITHUB_SHA" --jq .content | base64 -D > checksum
           shasum -a 256 -c checksum
           unzip -q Schedule-Offline-Xcode.zip

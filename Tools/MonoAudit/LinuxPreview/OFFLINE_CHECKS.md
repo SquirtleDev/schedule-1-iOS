@@ -1,5 +1,7 @@
 # Schedule I offline iOS export
 
+[Build 5 controls and verification](DEVICE_TESTS.md) · The earlier offline report covers build 4.
+
 Unity 2022.3.62f2 exported the ARM64 IL2CPP project on Linux. Xcode 16.4 compiled and linked the Release device build on macOS. The first packaging attempt used the wrong argument order for lipo. After correction, GitHub Actions verified the ARM64 app and Unity framework, the three scene files and ZIP integrity. The unsigned IPA is 761,824,205 bytes. The [release SHA-256](ci/ipa.sha256) matches the checksum from the build. Apple signing and provisioning are required before installation.
 
 All 102 files under `Data/` in the packaged app matched the Xcode export by SHA-256, including 73 files in `Data/Raw/`. The app targets iOS 16.0 or later and uses the bundle identifier `com.monoaudit.privateworld`.

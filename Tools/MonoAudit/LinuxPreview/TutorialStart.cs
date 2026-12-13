@@ -12,6 +12,34 @@ public sealed class TutorialStart : MonoBehaviour
 {
     readonly HashSet<CurvySpline> refreshed=new HashSet<CurvySpline>();
     CurvySpline[] paths;
+    QuestEntry[] objectives;
+    float nextReview;
+    int lastCount=-1;
+    void ReviewObjectives()
+    {
+        if(Time.unscaledTime<nextReview || Time.timeScale<=0) return;
+        nextReview=Time.unscaledTime+1;
+        var load=ScheduleOne.Persistence.LoadManager.Instance;
+        if(!load || !load.IsGameLoaded || load.IsLoading) return;
+        if(objectives==null) objectives=FindObjectsOfType<QuestEntry>(true);
+        foreach(var entry in objectives)
+        {
+            if(!entry || entry.State!=EQuestState.Active || !entry.AutoComplete) continue;
+            if(entry.Title.StartsWith("Respond to your customers",System.StringComparison.Ordinal))
+            {
+                int count=Contract.Contracts.Count;
+                if(count!=lastCount)
+                {
+                    lastCount=count;
+                    entry.SetEntryTitle("Respond to your customers in Messages ("+count+"/3)");
+                }
+            }
+            // Re-evaluate only active entries with satisfied native conditions. The
+            // regular quest state machine still owns completion and all callbacks.
+            if(entry.AutoCompleteConditions.Evaluate()) ScheduleOne.Quests.StateMachine.ChangeState();
+        }
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void Register()
     {
@@ -48,6 +76,7 @@ public sealed class TutorialStart : MonoBehaviour
     // after Start, before the generators' first Update reads its segment cache.
     void Update()
     {
+        ReviewObjectives();
         if(refreshed.Count>=paths.Length) return;
         foreach(var spline in paths)
             if(spline && spline.gameObject.scene==gameObject.scene && spline.IsInitialized && refreshed.Add(spline))

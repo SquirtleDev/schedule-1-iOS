@@ -43,7 +43,7 @@ for path in cpp.glob('ScheduleOne.Game*.cpp'):
 require(any(b'DeviceKeyboard_Open_m' in p.read_bytes() for p in cpp.glob('PrivateWorld.Keyboard*.cpp')),
         'Missing device keyboard implementation')
 log=(src/'editor.log').read_text(errors='replace')
-for shader in ['Custom/ScheduleOneSky','Custom/DeviceClouds','Custom/DeviceOcean','Custom/DevicePines','Custom/DeviceMist','Custom/DeviceParticles']:
+for shader in ['Custom/ScheduleOneSky','Custom/DeviceClouds','Custom/DeviceOcean','Custom/DevicePines','Custom/DeviceMist','Custom/DeviceParticles','Device/Avatar','Device/Liquid']:
     require(f"Shader error in '{shader}'" not in log, 'Shader compilation failed for '+shader)
     require(f'Shader warning in \'{shader}\'' not in log, 'Check shader warnings for '+shader)
     require(re.search(r'Serialized binary data for shader '+re.escape(shader)+
@@ -52,7 +52,7 @@ for shader in ['Custom/ScheduleOneSky','Custom/DeviceClouds','Custom/DeviceOcean
 info=plistlib.loads((root/'Info.plist').read_bytes())
 require(set(info['UISupportedInterfaceOrientations'])=={'UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'},'Landscape settings not applied')
 runtime=(root/'Data/RuntimeInitializeOnLoads.json').read_text()
-for type_name in ['WorldForwardCamera','WorldTouchPad']:
+for type_name in ['WorldForwardCamera','WorldTouchPad','DeviceMenu']:
     require(type_name in runtime,'Missing startup registration '+type_name)
 require(not archive.exists(), 'Choose a new private archive name')
 temp=archive.with_suffix('.partial')

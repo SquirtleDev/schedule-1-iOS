@@ -13,13 +13,26 @@ using Object=UnityEngine.Object;
 public static class NewGameTest
 {
     const string Key="NewGameTest.Pending";
+    static void InspectScene()
+    {
+        foreach(var camera in Object.FindObjectsOfType<Camera>())
+            Debug.Log($"SURVEY camera {camera.name} {camera.depth} {camera.cullingMask} {camera.targetTexture}");
+        foreach(var mat in Resources.FindObjectsOfTypeAll<Material>().Where(m=>m && (!m.shader || !m.shader.isSupported || System.Text.RegularExpressions.Regex.IsMatch(m.name,"water|avatar|liquid|ocean|sea |skin",System.Text.RegularExpressions.RegexOptions.IgnoreCase))).GroupBy(m=>m.name).Select(g=>g.First()))
+            Debug.Log($"SURVEY mat {mat.name} shader={mat.shader} supported={mat.shader && mat.shader.isSupported} color={(mat.HasProperty("_BaseColor")?mat.GetColor("_BaseColor"):Color.clear)}");
+        foreach(var render in Object.FindObjectsOfType<Renderer>().Where(r=>r.bounds.size.magnitude>300 || r.name=="Body" || r.name=="Water").Take(120))
+            Debug.Log($"SURVEY renderer {render.name} {render.bounds} {string.Join(",",render.sharedMaterials.Select(m=>m?m.name+"/"+m.shader.name:"missing"))}");
+        foreach(var img in Object.FindObjectsOfType<Image>(true).Where(i=>i.sprite && i.sprite.name.ToLower().Contains("logo")))
+            Debug.Log($"SURVEY logo {img.name} {img.sprite.name} {img.gameObject.activeInHierarchy} {img.rectTransform.rect}");
+    }
+
     static double started, next, report;
     static int step;
     static GameObject rainProbe;
     static bool oldEnabled;
     static EnterPlayModeOptions oldOptions;
     static int loadedFrame = -1;
-    static bool saveRequested;
+    static bool saveRequested, rackDone;
+    static readonly bool Rack=Environment.GetEnvironmentVariable("PRIVATE_RACK")=="1";
     static double introStarted;
     static int gameplayFrame = -1;
     static bool Tutorial => Environment.GetEnvironmentVariable("PRIVATE_TUTORIAL")=="1";
@@ -92,6 +105,20 @@ public static class NewGameTest
             RenderTexture.ReleaseTemporary(hdr);
             Object.DestroyImmediate(img);
         }
+    }
+
+    // Visual inspection only. Never move the player or write the probe camera to a save.
+    static void InspectHill()
+    {
+        var eye=Camera.main.transform;
+        var pos=eye.position;
+        var rotation=eye.rotation;
+        try {
+            eye.SetPositionAndRotation(pos+Vector3.up*25,Quaternion.Euler(22,0,0));
+            CapturePlayerView("hill");
+            eye.SetPositionAndRotation(pos+Vector3.up*10,Quaternion.Euler(13,145,0));
+            CapturePlayerView("ridge");
+        } finally { eye.SetPositionAndRotation(pos,rotation); }
     }
 
     static void CheckGraphics(Camera player, RenderTexture rt, Texture2D image)
@@ -219,7 +246,12 @@ public static class NewGameTest
             double now=EditorApplication.timeSinceStartup;
             if(started==0){started=now;next=now+4;}
             string scene=SceneManager.GetActiveScene().name;
-            if (gameplayFrame>=0 && step==4 && !TouchProbe.Complete)
+            if (Rack && gameplayFrame>=0 && step==4 && !rackDone)
+            {
+                rackDone=RackProbe.Tick(Camera.main);
+                return;
+            }
+            if (!Rack && gameplayFrame>=0 && step==4 && !TouchProbe.Complete)
             {
                 if(now-started>950){Finish(3);return;}
                 TouchProbe.Tick(Camera.main);
@@ -266,7 +298,24 @@ public static class NewGameTest
                         var generic=Object.FindObjectOfType<ScheduleOne.Persistence.GenericSaveablesManager>();
                         if(generic) File.WriteAllText(Path.Combine(seed,"GenericSaveables.json"),generic.GetSaveString());
                         Debug.Log("STORY tutorial registered="+(ScheduleOne.Quests.Quest.GetQuest("Another Day in Paradise")!=null));
+                        var storage=Object.FindObjectOfType<ScheduleOne.Persistence.SaveManager>();
+                        var slot=load.LoadedGameFolderPath;
+                        if(Resume && !(Rack?rackDone:TouchProbe.Complete)) { gameplayFrame=Time.frameCount;return; }
+                        if(!slot.EndsWith("/TutorialProgress")) throw new Exception("Unsafe tutorial destination "+slot);
+                        if(!saveRequested)
+                        {
+                            storage.Save();
+                            saveRequested=true;
+                            Debug.Log("SURVEY saving "+slot);
+                            return;
+                        }
+                        if(storage.IsSaving) return;
+                        if(!File.Exists(Path.Combine(slot,"Players/Player_0/Player.json")) ||
+                           !File.Exists(Path.Combine(slot,"Quests.json")) || ScheduleOne.Persistence.SaveManager.SaveError) throw new Exception("Incomplete tutorial save "+slot);
+                        Debug.Log("SURVEY checkpoint persisted "+slot);
+                        InspectScene();
                         CapturePlayerView("tutorial");
+                        InspectHill();
                         step=5;
                         next=EditorApplication.timeSinceStartup+180;
                         load.ExitToMenu();
@@ -379,6 +428,7 @@ public static class NewGameTest
             if(now-started>950 || (scene=="Menu" && now-started>60 && step<4)){Finish(3);return;}
             if(now<next || scene!="Menu")return;
             next=now+2;
+            if(step==0) InspectScene();
             if (Resume && step < 4)
             {
                 if(step==0)

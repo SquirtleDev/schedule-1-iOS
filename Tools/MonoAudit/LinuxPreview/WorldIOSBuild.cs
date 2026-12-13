@@ -48,6 +48,12 @@ public static class WorldIOSBuild
             "Assets/DeviceAgent.cs",
             "Assets/DeviceEffects.cs",
             "Assets/WorldTouchPad.cs",
+            "Assets/DeviceMenu.cs",
+            "Assets/DeviceAvatar.shader",
+            "Assets/DeviceLiquid.shader",
+            "Assets/Plugins/TutorialStorage.dll",
+            "Assets/Resources/DeviceUI/Extended logo with shadow.asset",
+            "Assets/Resources/DeviceUI/S1 Logo Whiteout.asset",
             "Assets/WorldForwardCamera.cs",
             "Assets/TutorialStart.cs",
             "Assets/StreamingAssets/DefaultTutorialSave/GenericSaveables.json",
@@ -71,7 +77,7 @@ public static class WorldIOSBuild
             throw new BuildFailedException("Use a new absolute path for PRIVATE_WORLD_XCODE");
         PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS,"com.monoaudit.privateworld");
         PlayerSettings.bundleVersion = "0.4.7";
-        PlayerSettings.iOS.buildNumber = "4";
+        PlayerSettings.iOS.buildNumber = "5";
         PlayerSettings.iOS.targetOSVersionString = "16.0";
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
         PlayerSettings.allowedAutorotateToLandscapeLeft = true;

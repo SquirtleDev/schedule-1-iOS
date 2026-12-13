@@ -47,6 +47,9 @@ public sealed class WorldForwardCamera : MonoBehaviour
             mistMesh.triangles=new []{0,1,2};
             mistMesh.bounds=new Bounds(Vector3.zero,Vector3.one*3000);
         }
+        bool blocked=sun && Physics.Raycast(camera.transform.position,-sun.transform.forward,150f,
+            Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+        mist.SetFloat("_SunVisible",sun && !blocked ? 1f : 0f);
         mist.SetColor("_MistTint",horizon*.7f);
         mist.SetFloat("_MistDensity",.00155f);
         Graphics.DrawMesh(mistMesh,Matrix4x4.identity,mist,0,camera,0,null,false,false,false);
@@ -56,8 +59,28 @@ public sealed class WorldForwardCamera : MonoBehaviour
         if(mist) Destroy(mist);
         if(mistMesh) Destroy(mistMesh);
     }
+    Renderer[] fogVolumes;
+    void RouteFog(Camera camera)
+    {
+        if(previous!=camera || fogVolumes==null)
+        {
+            var volumes=new System.Collections.Generic.List<Renderer>();
+            foreach(var r in FindObjectsOfType<MeshRenderer>(true))
+                if(r.name=="Volumetric Fog Volume" || r.name=="Height Fog Global") volumes.Add(r);
+            fogVolumes=volumes.ToArray();
+        }
+        // DeviceMist composites both fog effects against scene depth. Keep the
+        // unsupported desktop passes from drawing the volume shell in magenta.
+        foreach(var r in fogVolumes)
+            if(r && r.sharedMaterial && (!r.sharedMaterial.shader.isSupported ||
+                r.sharedMaterial.shader.name=="Hidden/InternalErrorShader" ||
+                r.sharedMaterial.shader.name=="VolumetricFog2/VolumetricFog2DURP"))
+                r.forceRenderingOff=true;
+    }
     Camera previous;
     Volume grade;
+    static Color ColorMax(Color value, Color minimum) => new Color(
+        Mathf.Max(value.r,minimum.r),Mathf.Max(value.g,minimum.g),Mathf.Max(value.b,minimum.b));
     Light sun;
     WorldForest forest;
     public static void Configure(Camera camera)
@@ -77,6 +100,7 @@ public sealed class WorldForwardCamera : MonoBehaviour
         if (scene != "Main" && scene != "Tutorial") { previous=null; return; }
         var camera = Camera.main;
         if (!camera) return;
+        RouteFog(camera);
         if (camera!=previous)
         {
             Configure(camera);
@@ -86,11 +110,13 @@ public sealed class WorldForwardCamera : MonoBehaviour
                 grade=host.AddComponent<Volume>();
                 grade.isGlobal=true;
                 grade.priority=1000;
-                // Use the recovered Global Volume Profile's enabled overrides.
+                // Start from the original profile and lift clipped shadows for mobile.
                 var color=grade.profile.Add<ColorAdjustments>();
                 color.postExposure.Override(-.009931207f);
                 color.saturation.Override(40.499905f);
-                color.contrast.Override(15.817438f);
+                color.contrast.Override(7f);
+                var levels=grade.profile.Add<LiftGammaGain>();
+                levels.lift.Override(new Vector4(1f,1f,1f,.012f));
                 var bloom=grade.profile.Add<Bloom>();
                 bloom.threshold.Override(1.240726f);
                 bloom.intensity.Override(.74999994f);
@@ -114,7 +140,17 @@ public sealed class WorldForwardCamera : MonoBehaviour
         {
             RenderSettings.sun=sun;
             sun.shadows=LightShadows.Soft;
-            sun.shadowStrength=1f;
+            sun.shadowStrength=.87f;
+            // Keep the original three sky colours, with indirect light under overhangs.
+            var sky=RenderSettings.ambientSkyColor;
+            var equator=RenderSettings.ambientEquatorColor;
+            var ground=RenderSettings.ambientGroundColor;
+            float daylight=Mathf.Clamp01(sun.intensity);
+            var floor=new Color(.32f,.35f,.4f)*Mathf.Lerp(.38f,1f,daylight);
+            RenderSettings.ambientMode=AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor=ColorMax(sky,floor*1.35f);
+            RenderSettings.ambientEquatorColor=ColorMax(equator,floor);
+            RenderSettings.ambientGroundColor=ColorMax(ground,floor*.8f);
         }
         var horizon=Shader.GetGlobalColor("_SkyLowerColor");
         RenderSettings.fog=true;

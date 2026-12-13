@@ -15,7 +15,7 @@ Shader "Custom/DeviceMist"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             float4 _MistTint;
-            float _MistDensity;
+            float _MistDensity, _SunVisible;
             struct V {float4 pos:SV_POSITION;};
             V vert(float3 v:POSITION) { V o; o.pos=float4(v.xy,0.5,1); return o; }
             half4 frag(V i):SV_Target
@@ -44,7 +44,8 @@ Shader "Custom/DeviceMist"
                     float3 p=origin+ray*(jitter+k*stepSize);
                     light+=MainLightRealtimeShadow(TransformWorldToShadowCoord(p));
                 }
-                float3 rays=clamp(sun.color*(light*phase*.5645284/16),-1,1)*1.5305917;
+                float path=saturate(distanceWS/32.0);
+                float3 rays=min(sun.color*(light*phase*.08/16),.075)*path*_SunVisible;
                 float fogStep=min(distanceWS,170.0)/10;
                 float optical=0;
                 [unroll] for(int j=0;j<10;j++)

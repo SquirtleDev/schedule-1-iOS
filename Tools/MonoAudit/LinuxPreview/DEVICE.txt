@@ -9,11 +9,24 @@ To install, select the Unity-iPhone target and your team in Signing &
 Capabilities. Replace com.monoaudit.privateworld with your provisioned
 app ID. Select a connected iPhone and use Product > Run.
 
-The on-screen controls use the existing gamepad bindings. Use the left
-stick to walk and the right stick to look. A jumps, X interacts, Y opens
-the phone and B crouches or goes back. II pauses. Tap Hide to put away
-the controls, then Pad to restore them. A hardware gamepad connected
-at launch takes precedence.
+Play in landscape. Move with the left stick and swipe open space to look.
+Use appears when the reticle is over an interactable. Phone opens the phone.
+Tap and drag directly on inventory and task screens. Drive with the Gas and
+Brake pedals. Park is the handbrake. The green rings pulse red and blue
+when the player has an active pursuit level. Controllers with an iOS light
+receive the same colors.
+
+Tap Edit and drag a control to reposition it. Select a control before
+adjusting Size or Button opacity. HUD opacity affects all controls.
+Dock high or Dock low moves the toolbar. Tap On foot to cycle through
+layouts. Full shows the additional directional shortcuts. Tap Xbox to
+switch to PlayStation symbols. Done saves the layout. Reset restores
+defaults. Move speed adjusts stick response, not the character's speed.
+
+Use Save after the scene has finished loading. Wait for save completion
+before leaving. The tutorial writes to TutorialProgress inside the slot.
+Continue reopens the tutorial until the normal story transition occurs.
+During the Messages objective, check the offers from Andy, Doug and Joe.
 
 Native compilation, signing, iPhone input and performance need testing.
 This private project starts offline without initializing desktop Steam.

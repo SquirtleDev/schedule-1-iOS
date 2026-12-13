@@ -1,5 +1,7 @@
 # Linux Editor menu preview
 
+[Build 5 controls and verification](DEVICE_TESTS.md) · The earlier offline report covers build 4.
+
 [Offline world tests, warnings and iPhone build status](OFFLINE_CHECKS.md)
 
 Steps that made the AssetRipper-recovered original menu render in the Unity 2022.3.62f2 Linux Editor
