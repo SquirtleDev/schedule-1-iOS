@@ -52,7 +52,15 @@ for shader in ['Custom/ScheduleOneSky','Custom/DeviceClouds','Custom/DeviceOcean
                       r' in [^\n]+\n\s+metal \(total internal programs: [1-9]',log),
             'Missing compiled Metal programs for '+shader)
 info=plistlib.loads((root/'Info.plist').read_bytes())
-require(info['CFBundleVersion']=='6' and info.get('UIFileSharingEnabled') and info.get('LSSupportsOpeningDocumentsInPlace'),'Check build number and Documents access')
+require(info['CFBundleVersion']=='7' and info.get('UIFileSharingEnabled') and info.get('LSSupportsOpeningDocumentsInPlace'),'Check build number and Documents access')
+require(info.get('CADisableMinimumFrameDurationOnPhone'), 'Missing high refresh support')
+catalog, = root.rglob('*.appiconset/Contents.json')
+images=json.loads(catalog.read_text())['images']
+require(any(x['idiom']=='ios-marketing' for x in images), 'Missing marketing icon')
+for icon in images:
+    width=round(float(icon['size'].split('x')[0])*int(icon['scale'][:-1]))
+    header=(catalog.parent/icon['filename']).read_bytes()[:26]
+    require(header[16:24]==width.to_bytes(4,'big')*2 and header[25]==2, 'Check app icon '+icon['filename'])
 require(set(info['UISupportedInterfaceOrientations'])=={'UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'},'Landscape settings not applied')
 runtime=(root/'Data/RuntimeInitializeOnLoads.json').read_text()
 for type_name in ['WorldForwardCamera','WorldTouchPad','DeviceMenu','DeviceSettings']:

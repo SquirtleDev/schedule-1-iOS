@@ -23,7 +23,7 @@ public sealed class WorldForwardCamera : MonoBehaviour
         if(fixtures==null || Time.unscaledTime>=nextRefresh)
         {
             nextRefresh=Time.unscaledTime+2;
-            foreach(var rocker in FindObjectsOfType<ScheduleOne.Decoration.RockerSwitch>())
+            foreach(var rocker in FindObjectsByType<ScheduleOne.Decoration.RockerSwitch>(FindObjectsSortMode.None))
             {
                 if(!rocker.GetComponentInParent<ScheduleOne.ObjectScripts.PackagingStation>()) continue;
                 var indicator=rocker.GetComponentInChildren<Light>(true);
@@ -33,7 +33,7 @@ public sealed class WorldForwardCamera : MonoBehaviour
                 indicator.intensity=Mathf.Min(indicator.intensity,.018f);
                 indicator.range=Mathf.Min(indicator.range,.12f);
             }
-            fixtures=FindObjectsOfType<ScheduleOne.DevUtilities.OptimizedLight>();
+            fixtures=FindObjectsByType<ScheduleOne.DevUtilities.OptimizedLight>(FindObjectsSortMode.None);
         }
         foreach(var fixture in fixtures)
         {
@@ -70,14 +70,16 @@ public sealed class WorldForwardCamera : MonoBehaviour
         if(mistMesh) Destroy(mistMesh);
     }
     Renderer[] fogVolumes;
-    void RouteFog(Camera camera)
+    int fogScene;
+    void RouteFog(int scene)
     {
-        if(previous!=camera || fogVolumes==null)
+        if(fogScene!=scene || fogVolumes==null)
         {
             var volumes=new System.Collections.Generic.List<Renderer>();
-            foreach(var r in FindObjectsOfType<MeshRenderer>(true))
+            foreach(var r in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include,FindObjectsSortMode.None))
                 if(r.name=="Volumetric Fog Volume" || r.name=="Height Fog Global") volumes.Add(r);
             fogVolumes=volumes.ToArray();
+            fogScene=scene;
         }
         // DeviceMist composites both fog effects against scene depth. Keep the
         // unsupported desktop passes from drawing the volume shell in magenta.
@@ -89,8 +91,6 @@ public sealed class WorldForwardCamera : MonoBehaviour
     }
     Camera previous;
     ScheduleOne.CharacterCreator.CharacterCreator creator;
-    ScheduleOne.Cutscenes.IntroManager intro;
-    bool creating, playingIntro;
     CameraClearFlags savedClear;
     Color savedColor;
     Camera portraitCamera;
@@ -99,10 +99,8 @@ public sealed class WorldForwardCamera : MonoBehaviour
         if(previous!=camera)
         {
             creator=FindObjectOfType<ScheduleOne.CharacterCreator.CharacterCreator>(true);
-            intro=FindObjectOfType<ScheduleOne.Cutscenes.IntroManager>(true);
         }
         bool open=creator && creator.IsOpen;
-        bool playing=intro && intro.isActiveAndEnabled && intro.IsPlaying;
         if(!open && portraitCamera)
         {
             portraitCamera.clearFlags=savedClear;
@@ -117,20 +115,6 @@ public sealed class WorldForwardCamera : MonoBehaviour
             camera.clearFlags=CameraClearFlags.SolidColor;
             camera.backgroundColor=new Color(.12f,.12f,.13f);
         }
-        if((open || playing) && (previous!=camera || open!=creating || playing!=playingIntro))
-        {
-            var planes=GeometryUtility.CalculateFrustumPlanes(camera);
-            foreach(var renderer in FindObjectsOfType<MeshRenderer>())
-            {
-                if(!renderer.enabled || !GeometryUtility.TestPlanesAABB(planes,renderer.bounds)) continue;
-                var material=renderer.sharedMaterial;
-                if(!material || !material.shader || !material.shader.isSupported ||
-                    material.shader.name=="Hidden/InternalErrorShader")
-                    Debug.LogWarning("Presentation material "+renderer.name+" "+material+" "+renderer.bounds);
-            }
-        }
-        creating=open;
-        playingIntro=playing;
     }
     Volume grade;
     static Color ColorMax(Color value, Color minimum) => new Color(
@@ -155,7 +139,7 @@ public sealed class WorldForwardCamera : MonoBehaviour
         var camera = Camera.main;
         if (!camera) return;
         if(scene=="Main") CheckPresentation(camera);
-        RouteFog(camera);
+        RouteFog(SceneManager.GetActiveScene().handle);
         if (camera!=previous)
         {
             Configure(camera);
@@ -187,7 +171,7 @@ public sealed class WorldForwardCamera : MonoBehaviour
         if(!sun || !sun.isActiveAndEnabled || Time.frameCount%90==0)
         {
             sun=null;
-            foreach(var light in FindObjectsOfType<Light>())
+            foreach(var light in FindObjectsByType<Light>(FindObjectsSortMode.None))
                 if(light.type==LightType.Directional && light.isActiveAndEnabled &&
                     (!sun || light.intensity>sun.intensity)) sun=light;
         }
@@ -213,7 +197,7 @@ public sealed class WorldForwardCamera : MonoBehaviour
         RenderSettings.fogDensity=.00235f;
         horizon=Color.Lerp(horizon,Shader.GetGlobalColor("_SkyMiddleColor"),.39f);
         LocalLights(camera.transform.position);
-        if(!creating) DrawMist(camera,horizon);
+        if(scene!="Main" || !creator || !creator.IsOpen) DrawMist(camera,horizon);
         RenderSettings.fogColor=(horizon.maxColorComponent>0 ? horizon.gamma : RenderSettings.ambientEquatorColor);
     }
 }

@@ -29,7 +29,7 @@ if '--rack' in sys.argv[3:]:
     if tools(sys.argv[1])!=0 or tools(sys.argv[2])!=1:
         raise ValueError('Expected one new set of trimmers in the saved inventory')
     for line in ('FLOW press MainMenu/Home/Bank/Panel/Continue','RACK verified Nelson listener UncleNelson_Tutorial_Morning',
-                 'RACK drag verified','RACK hotbar tap verified',
+                 'RACK drag verified','RACK hotbar tap verified','RACK moving switch deselected trimmers',
                  'Save complete!', 'SURVEY checkpoint persisted', 'FLOW exit 0'):
         if line not in log: raise ValueError('Missing test evidence '+line)
     print('Verified Continue, Nelson binding, movement, rack transfer, hotbar tap and saved inventory')

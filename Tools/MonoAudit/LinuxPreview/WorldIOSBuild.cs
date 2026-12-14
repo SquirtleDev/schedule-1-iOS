@@ -78,7 +78,7 @@ public static class WorldIOSBuild
             throw new BuildFailedException("Use a new absolute path for PRIVATE_WORLD_XCODE");
         PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS,"com.monoaudit.privateworld");
         PlayerSettings.bundleVersion = "0.4.7";
-        PlayerSettings.iOS.buildNumber = "6";
+        PlayerSettings.iOS.buildNumber = "7";
         PlayerSettings.iOS.targetOSVersionString = "16.0";
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
         PlayerSettings.allowedAutorotateToLandscapeLeft = true;
@@ -113,6 +113,7 @@ public static class WorldIOSBuild
         plist.ReadFromFile(info);
         plist.root.SetBoolean("UIFileSharingEnabled",true);
         plist.root.SetBoolean("LSSupportsOpeningDocumentsInPlace",true);
+        plist.root.SetBoolean("CADisableMinimumFrameDurationOnPhone",true);
         plist.WriteToFile(info);
         Debug.Log("WORLD Xcode project exported to "+output);
     }

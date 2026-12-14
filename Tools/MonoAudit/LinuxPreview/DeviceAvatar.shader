@@ -59,6 +59,7 @@ Shader "Device/Avatar"
             {
                 return lerp(skin,layer.rgb*tint.rgb,saturate(layer.a*tint.a));
             }
+            float _DeviceMenuFill;
             half3 diffuse(Light source, half3 normalWS)
             {
                 return source.color*saturate(dot(normalWS,source.direction))*source.distanceAttenuation*source.shadowAttenuation;
@@ -80,7 +81,7 @@ Shader "Device/Avatar"
                 int count=GetAdditionalLightsCount();
                 for(int k=0;k<count;++k) light+=diffuse(GetAdditionalLight((uint)k,i.world),n);
                 #endif
-                return half4(MixFog(albedo*light,i.fog),1);
+                return half4(MixFog(albedo*max(light,_DeviceMenuFill),i.fog),1);
             }
             ENDHLSL
         }

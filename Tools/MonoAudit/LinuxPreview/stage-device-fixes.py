@@ -64,23 +64,25 @@ for name in ('DeviceSky.shader','DeviceMist.shader','TutorialStart.cs','WorldIOS
     folder={'DeviceSky.shader':'Shader','DeviceMist.shader':'Resources','WorldIOSBuild.cs':'Editor'}.get(name,'')
     if name!='WorldIOSBuild.cs' or (assets/'Editor'/name).exists():
         write(assets/folder/name,(here/name).read_bytes())
-# The tutorial cash callbacks expect the same nonpersistent player variables as Main.
+# Keep the original variable types and persistence flags for callbacks shared with Main.
 scene=assets/'Scenes/Tutorial.unity'
 data=scene.read_bytes()
 anchor=b'  - Name: Active_Contract_Count\n'
-for key in (b'Cash_Balance',b'Total_Money'):
+for key in (b'Cash_Balance',b'Total_Money',b'NearBungalow',b'SownSeedsCount',b'WateredPotsCount',b'SuccessfulSampleCount'):
     if b'  - Name: '+key+b'\n' in data: continue
     with (assets/'Scenes/Main.unity').open('rb') as main:
         for line in main:
             if line==b'  - Name: '+key+b'\n':
                 block=line+b''.join(next(main) for _ in range(4))
-                assert b'Persistent: 0' in block and data.count(anchor)==1
+                assert b'Persistent:' in block and data.count(anchor)==1
                 data=data.replace(anchor,block+anchor)
                 break
         else: raise ValueError(key)
 write(scene,data)
 quality=project/'ProjectSettings/QualitySettings.asset'
 if (assets/'Plugins/iOS/ScheduleDocumentPicker.mm').exists():
+    player=project/'ProjectSettings/ProjectSettings.asset'
+    write(player,player.read_bytes().replace(b'appleEnableProMotion: 0',b'appleEnableProMotion: 1').replace(b'gpuSkinning: 1',b'gpuSkinning: 0'))
     write(assets/'Plugins/iOS/DeviceLight.mm',(here/'DeviceLight.mm').read_bytes())
 
 # The face is a transparent overlay on top of the opaque body mesh.
@@ -151,6 +153,61 @@ for path in (assets/'Texture2D').glob('*.png'):
             iphone=re.sub(rb'textureFormat: -?\d+',b'textureFormat: 50',iphone)
             text=text[:block.end()]+iphone+text[block.end():]
     write(meta,text)
-q=re.sub(rb'streamingMipmapsMemoryBudget: \d+',b'streamingMipmapsMemoryBudget: 640',quality.read_bytes())
+q=re.sub(rb'streamingMipmapsMemoryBudget: \d+',b'streamingMipmapsMemoryBudget: 256',quality.read_bytes())
 q=re.sub(rb'streamingMipmapsMaxLevelReduction: \d+',b'streamingMipmapsMaxLevelReduction: 4',q)
 write(quality,q)
+
+# Allow bursts of footsteps and interaction sounds to overlap during town startup.
+pool=assets/'MonoBehaviour/DefaultSFXSettings.asset'
+key=b'  AudioSourcePoolSize:\n    Override: 1\n    Value: '
+write(pool,pool.read_bytes().replace(key+b'20\n',key+b'40\n'))
+# The tutorial's junk cans contain two LOD groups for the same objects.
+# Keep the child group, which also owns the can body and all lower LODs.
+def fix_cans(data):
+    groups={}
+    bodies={}
+    for m in re.finditer(rb'(?ms)^--- !u!205 &(-?\d+)\nLODGroup:\n.*?(?=^--- |\Z)',data):
+        owner=re.search(rb'  m_GameObject: {fileID: (-?\d+)}',m[0])[1]
+        groups[owner]=set(re.findall(rb'renderer: {fileID: (-?\d+)}',m[0]))
+        bodies[owner]=m[0]
+    wrappers=set()
+    cans=set()
+    for m in re.finditer(rb'(?ms)^--- !u!1 &(-?\d+)\nGameObject:\n.*?(?=^--- |\Z)',data):
+        if b'  m_Name: Can_Cuke_Junk\n' in m[0]: wrappers.add(m[1])
+        if b'  m_Name: can\n' in m[0]: cans.add(m[1])
+    changes={}
+    for k in wrappers & groups.keys():
+        refs=groups[k]
+        if len(refs)==2 and any(refs < groups[c] for c in cans & groups.keys()):
+            old=bodies[k]
+            new=re.sub(rb'    renderers:\n(?:    - renderer: [^\n]*\n)+',b'    renderers: []\n',old)
+            changes[old]=new.replace(b'  m_Enabled: 1\n',b'  m_Enabled: 0\n')
+    print("Removed duplicate renderer assignments from",len(changes),"can groups")
+    return re.sub(rb'(?ms)^--- !u!205 &-?\d+\nLODGroup:\n.*?(?=^--- |\Z)',lambda m:changes.get(m[0],m[0]),data)
+
+def stage_mobile_scene_data():
+    scene=assets/'Scenes/Tutorial.unity'
+    write(scene,fix_cans(scene.read_bytes()))
+    # Cold scene activation can stall the local client on the editor's software renderer.
+    menu=assets/'Scenes/Menu.unity'
+    prefix=b'  _clientAddress: localhost\n  _timeout: '
+    write(menu,menu.read_bytes().replace(prefix+b'15\n',prefix+b'90\n'))
+    # Complete the missing prompt schemes using the inputs already handled
+    # by VehicleCamera and Tap. Keep the existing bindings and action IDs.
+    bindings=assets/'MonoBehaviour/Controls.asset'
+    text=bindings.read_text()
+    for action,path,scheme,uid in (
+        ('VehicleMoveCamera','<Gamepad>/rightStick','Gamepad','0ba8a053-cb0e-49af-8f63-f883ba702ba1'),
+        ('FillContainer','<Mouse>/leftButton','Keyboard and Mouse','92912e36-2ec6-4f66-b059-a6feed1806da')):
+        if uid in text: continue
+        target='      m_Action: '+action+'\n      m_Flags: 0\n'
+        if text.count(target)!=1: raise ValueError(action)
+        text=text.replace(target,target+f"""    - m_Name:
+      m_Id: {uid}
+      m_Path: '{path}'
+      m_Interactions:
+      m_Processors:
+      m_Groups: ;{scheme}
+"""+target)
+    write(bindings,text.encode())
+stage_mobile_scene_data()

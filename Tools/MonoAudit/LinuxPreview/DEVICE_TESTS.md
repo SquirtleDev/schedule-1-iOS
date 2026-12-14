@@ -1,12 +1,16 @@
-# iPhone build 6
+# iPhone build 7
 
 ## Playing in landscape
 
-Use the menu gear to toggle FPS and frame time with Unity memory statistics. Autosave defaults to five minutes and supports one, three, five and ten minutes. Copy Session.log from Documents before relaunching.
+Open the translucent gear from Home or Pause. Device settings include the FPS counter, frame time, Unity memory, autosave interval, screen fit, render scale, target FPS, controller visibility and the eye button. Autosave defaults to five minutes. Copy Session.log from Documents before relaunching.
 
-Swipe open space to turn. Push the stick fully to sprint. Tap a hotbar slot to equip it. Use the hand for nearby interaction or primary action and hold the eye for secondary action. Tap jump or hold it to crouch. In a vehicle use the pedal ends for forward and reverse. Tap the top center to pause or go back. Use a finger directly on inventories and task screens.
+The screen fit choices are full screen, safe area, 16:9 and 18:9. The camera viewport changes independently of render scale. The overlay controls stay inside the safe area. Lower render scale for less GPU work. Target FPS ranges from 15 to 120. The display, device power settings, temperature and workload can limit the actual rate.
 
-Pause and tap Edit to move buttons, resize them or adjust opacity. Choose On foot or Driving to edit each layout. Done saves the layout. Reset restores the defaults. The artwork is fixed.
+Pressed controls highlight green. Swipe open space to turn. Push the stick fully to sprint. Tap a hotbar slot to send its number key, including while moving. Tap an equipped slot again to put the item away. Use the hand for nearby interaction or primary action. The fist uses the game's primary action, so empty your hands to punch. The eye toggles the external character camera. Change it to Hold in device settings for a momentary view. Tap jump or hold it to crouch. In a vehicle use the pedal ends for forward and reverse.
+
+Use the pause bars at the top right. Tap X to leave settings or a handover. Use a finger directly on inventories and task screens. While dragging a stack, use a second finger on the minus or plus button to adjust the amount before dropping it. When pouring, drag with one finger and use the tilt buttons with another. Use Fill at a tap.
+
+Pause and tap Edit to move buttons, resize them or adjust opacity. Choose On foot or Driving to edit each layout. Done saves the layout. Reset restores the defaults. Build 7 starts a separate layout to accommodate the fist and reference button sizes. The previous saved layout remains stored.
 
 ## Staging after the offline export setup
 
@@ -15,7 +19,10 @@ Run these commands once in a closed staging copy after the earlier offline patch
 ```bash
 bash patch-tutorial-storage.sh "$project"
 bash patch-device-pointer.sh "$project"
+bash patch-mobile.sh "$project"
+python3 stage-effects.py "$project" --agents-only
 python3 stage-device-fixes.py "$project"
+python3 stage-ember.py "$project"
 ```
 
 The save patch checks for a loaded slot and seeds its TutorialProgress directory from DefaultTutorialSave on first use. Later loads use that slot's checkpoint. The main slot retains its original world and tutorial transition flag. The device pointer intercepts the two game pointer getters during a touch drag and the queued release. Loading animations use unscaled time.
@@ -25,6 +32,16 @@ Use an isolated editor save for testing. Run `PRIVATE_TUTORIAL=1 bash run-new-ga
 To exercise a real item transfer, run `PRIVATE_TUTORIAL=1 PRIVATE_RACK=1 bash run-new-game.sh "$firstRun"`. The test reads the rack position and slot bounds. It sends touches through the virtual stick, camera, Use button and cursor. It checks the resulting inventory without directly assigning items or setting quest progress.
 
 Run `python3 check-tutorial-save.py "$firstRun" "$rackRun" --rack` to compare inventory, position, rotation and quest identity across the two saves.
+
+The agent-only step assumes the existing effects setup and DeviceAgent script metadata. The iOS export script uses ImageMagick to install the supplied S1 Logo Whiteout artwork in the exported asset catalog. The Xcode build needs this post-export step.
+
+## Build 7 checks and limitations
+
+- An isolated Linux preview continued a tutorial save, walked to the rack and dragged the trimmers into the hotbar. The game equipped them automatically. Tapping the first slot put them away and tapping again equipped them. The next tap selected slot 2 while the stick was held. Horizontal travel was 2.637 units. The original slot was deselected and exactly one pair of trimmers remained in the saved inventory.
+- The menu loaded a clothed character from both the tutorial checkpoint and the bundled default. The preview accepted four display modes, five render scales and frame-rate targets from 15 through 120. The initial render scale is 85%. Native resolution textures remain available with a 256 MB streaming budget.
+- A separate new game with the prologue skipped played the town intro and reached character creation. The Home, Loading, Intro and Creation captures had no error-colored pixels. The player moved, jumped, opened and closed the phone, saved and returned to Menu. The preview reported 72 active agents bound to navigation data in town and five in the tutorial. The Linux rig probe reported active humanoid animators for the player, Nelson and nearby town NPCs.
+- Neither successful preview run logged the device's resolution, audio-source, missing-variable, weather or coroutine continuation failures. The editor reported an attempt to destroy a cached fog material on exit. The iOS scene build has a separate cache cleanup. The town exit exposed a destroyed NPC vending-machine callback. Its coroutine ownership check, the additional teardown checks and the camera scan optimization were added after the preview tests. Collider and UI selection warnings remain.
+- The ember adjustment only affects the smoking prop. Test the ember at night and in daylight on a phone. CPU skinning is enabled for iOS. The device-specific pose issue, frame pacing, external camera, tilt controls and physical controller still need a device check. Neither editor flow reproduces the full transition after finishing every prologue objective.
 
 ## Build 6 Linux checks
 

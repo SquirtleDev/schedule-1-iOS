@@ -14,6 +14,9 @@ public static class RackProbe
     static Touchscreen screen;
     static WorldTouchPad pad;
     static StorageEntity rack;
+    static HotbarSlot original,other;
+    static bool moving;
+    static Vector3 beforeSwitch;
     static InteractionManager interaction;
     static int age,lastFrame=-1,stage,stageFrame;
     static Vector2 start,end;
@@ -64,6 +67,7 @@ public static class RackProbe
         {
             InputSystem.settings.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+            NewGameTest.CheckRig();
             CheckConversation();
             screen=InputSystem.AddDevice<Touchscreen>();
             pad=WorldTouchPad.Create();
@@ -147,7 +151,7 @@ public static class RackProbe
                 var inv=Object.FindObjectOfType<PlayerInventory>();
                 ItemSlotUI from=null,to=null;
                 foreach(var slot in ui.SlotsUIs) if(slot && HasTool(slot.assignedSlot)) from=slot;
-                foreach(var slot in inv.SlotUIs) if(slot && slot.assignedSlot!=null && slot.assignedSlot.ItemInstance==null) {to=slot;break;}
+                foreach(var slot in inv.SlotUIs) if(slot && slot.assignedSlot is HotbarSlot targetSlot && !targetSlot.IsSelected && targetSlot.ItemInstance==null) {to=slot;break;}
                 if(!from || !to) throw new System.Exception("Rack opened but no matching slot");
                 start=Position(from);
                 end=Position(to);
@@ -188,20 +192,66 @@ public static class RackProbe
                 foreach(var slot in Object.FindObjectOfType<PlayerInventory>().SlotUIs)
                     if(slot && HasTool(slot.assignedSlot))
                     {
+                        var held=(HotbarSlot)slot.assignedSlot;
+                        Debug.Log("RACK before tap selected="+held.IsSelected+" slot="+Position(slot));
+                        original=held;
                         end=Position(slot);
                         Contact(11,end,TouchPhase.Began);
-                        Next(6);return false;
+                        Next(held.IsSelected?8:6);return false;
                     }
+            }
+        }
+        else if(stage==8)
+        {
+            if(elapsed==3) Contact(11,end,TouchPhase.Ended);
+            if(elapsed>12)
+            {
+                if(original.IsSelected) throw new System.Exception("Number tap did not holster the auto-equipped trimmers");
+                Debug.Log("RACK holster verified");
+                Contact(11,end,TouchPhase.Began);
+                Next(6);return false;
             }
         }
         else if(stage==6)
         {
+            if(elapsed==2 || elapsed==5)
+                Debug.Log("RACK after tap number="+ScheduleOne.GameInput.DeviceNumber+" equipped="+Object.FindObjectOfType<PlayerInventory>().EquippedSlotIndex);
             if(elapsed==3) Contact(11,end,TouchPhase.Ended);
             if(elapsed>18)
             {
                 var inv=Object.FindObjectOfType<PlayerInventory>();
                 if(!HasTool(inv.equippedSlot)) throw new System.Exception("Direct hotbar tap did not equip the trimmers");
                 Debug.Log("RACK hotbar tap verified");
+                original=inv.equippedSlot;
+                foreach(var uiSlot in inv.SlotUIs)
+                {
+                    if(!uiSlot || !(uiSlot.assignedSlot is HotbarSlot slot) || slot==original) continue;
+                    other=slot;
+                    end=Position(uiSlot);
+                    beforeSwitch=eye.transform.position;
+                    Contact(12,pad.MoveCenter,TouchPhase.Began);
+                    Next(7);return false;
+                }
+                throw new System.Exception("No second hotbar slot");
+            }
+        }
+        else if(stage==7)
+        {
+            if(elapsed<12) Contact(12,pad.MoveCenter+Vector2.up*pad.Radius*.6f,TouchPhase.Moved);
+            if(elapsed==4) Contact(13,end,TouchPhase.Began);
+            if(elapsed==7) Contact(13,end,TouchPhase.Ended);
+            if(elapsed>=4 && elapsed<=14)
+                Debug.Log($"RACK switch {elapsed} stick={pad.MoveInput} first={original.IsSelected} second={other.IsSelected} index={Object.FindObjectOfType<PlayerInventory>().EquippedSlotIndex}");
+            if(elapsed>=4 && elapsed<=14 && pad.MoveInput.y>.25f && other.IsSelected)
+                moving=true;
+            if(elapsed==12) Contact(12,pad.MoveCenter,TouchPhase.Ended);
+            if(elapsed>15)
+            {
+                float travel=Vector3.ProjectOnPlane(eye.transform.position-beforeSwitch,Vector3.up).magnitude;
+                Debug.Log($"RACK travel during switch {travel:F3}");
+                if(!moving || travel<.03f || original.IsSelected || !other.IsSelected)
+                    throw new System.Exception("Moving hotbar change failed");
+                Debug.Log("RACK moving switch deselected trimmers");
                 return true;
             }
         }

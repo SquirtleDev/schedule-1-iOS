@@ -16,15 +16,15 @@ public sealed class WorldTouchPad : MonoBehaviour
     enum Mode { Menu, Loading, Walk, Drive, Phone, Work, Panel }
     const int Stick=0, PhoneKey=1, Light=2, Use=3, Inspect=4, Jump=5,
         Steering=6, CarPhone=7, Exit=8, Brake=9, Pedal=10,
-        Edit=11, Save=12, Back=13, Pause=14, Action=15,
+        Punch=11, Edit=12, Save=13, Back=14, Pause=15, Action=16, TiltLeft=17, TiltRight=18, SplitLess=19, SplitMore=20,
         Look=-2, CursorFinger=-3, Free=-1;
-    const string Pref="TouchLayout.v3";
+    const string Pref="TouchLayout.v4";
     // Atlas bounds in the two supplied landscape reference panels, top-left origin.
     static readonly Rect[] art={
         new Rect(77,213,231,222),new Rect(1326,69,110,109),new Rect(1509,42,126,125),
         new Rect(1371,179,137,136),new Rect(1299,315,120,120),new Rect(1477,289,172,173),
         new Rect(79,600,248,241),new Rect(1347,518,111,109),new Rect(1349,640,115,113),
-        new Rect(1347,766,117,115),new Rect(1492,551,147,323)
+        new Rect(1347,766,117,115),new Rect(1492,551,147,323),new Rect(1160,182,126,126)
     };
     static readonly GamepadButton[] bindings={
         GamepadButton.LeftStick,GamepadButton.North,GamepadButton.RightStick,
@@ -43,6 +43,47 @@ public sealed class WorldTouchPad : MonoBehaviour
     Mode mode,editingMode;
     bool editing, wanted, oldMouse, quitting, inMenu, near, mouseDown;
     int selected;
+    int numberFrame=-1;
+    bool toggledView;
+    ScheduleOne.UI.Items.ItemUIManager items;
+    bool Hidden
+    {
+        get
+        {
+            if(!DeviceSettings.HideWithController || editing) return false;
+            var pads=Gamepad.all;
+            for(int i=0;i<pads.Count;i++) if(pads[i]!=pad && pads[i].enabled) return true;
+            return false;
+        }
+    }
+    Rect PauseRect=>new Rect(safe.xMax-unit*1.1f,safe.yMax-unit*1.1f,unit*1.1f,unit*1.1f);
+    Rect Tool(int n)=>new Rect(safe.xMin+unit*(.38f+1.35f*n),safe.yMin+unit*1.4f,unit*1.2f,unit);
+    bool Splitting=>items && items.IsCurrentlyDragging && !items.IsDraggingCash && items.draggedSlot &&
+        items.tempIcon && items.draggedSlot.assignedSlot!=null && items.draggedSlot.assignedSlot.Quantity>1;
+    bool Filling=>tasks && tasks.CurrentTask is FillWaterContainer;
+    bool Tilting=>mode==Mode.Work && tasks && tasks.IsTaskActive && (Filling ||
+        tasks.CurrentTask is ScheduleOne.PlayerTasks.Tasks.PourOntoTargetTask ||
+        tasks.CurrentTask is ScheduleOne.PlayerTasks.Tasks.GrowContainerPourTask ||
+        tasks.CurrentTask is ScheduleOne.PlayerTasks.Tasks.PourWaterTask ||
+        tasks.CurrentTask is ScheduleOne.PlayerTasks.Tasks.PourSoilTask);
+    int ToolHit(Vector2 p)
+    {
+        if(Splitting)
+        {
+            for(int k=0;k<2;k++) if(Tool(k).Contains(p))
+            {
+                items.customDragAmount=true;
+                if(k==0) items.ControllerDragSubtractQuantity(); else items.ControllerDragAddQuantity();
+                return k==0?SplitLess:SplitMore;
+            }
+        }
+        else if(Tilting)
+        {
+            if(Tool(0).Contains(p)) return TiltLeft;
+            if(Tool(1).Contains(p)) return TiltRight;
+        }
+        return Look;
+    }
     float unit, refresh, labelUntil;
     Rect safe;
     Vector2 origin, pointer;
@@ -74,6 +115,9 @@ public sealed class WorldTouchPad : MonoBehaviour
     public Vector2 MoveCenter => Center(Stick);
     public Vector2 LookCenter => new Vector2(safe.xMin+safe.width*.52f,safe.center.y);
     public float Radius => Size(Stick);
+#if UNITY_EDITOR
+    public Vector2 MoveInput => previous.leftStick;
+#endif
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void Boot()
@@ -95,7 +139,7 @@ public sealed class WorldTouchPad : MonoBehaviour
 
     void Layout()
     {
-        safe=Screen.safeArea;
+        safe=DeviceSettings.Safe.width>0?DeviceSettings.Safe:Screen.safeArea;
         if(safe.width<=0 || safe.height<=0) safe=new Rect(0,0,Screen.width,Screen.height);
         unit=Mathf.Min(safe.width/15f,safe.height/8.5f);
     }
@@ -104,7 +148,7 @@ public sealed class WorldTouchPad : MonoBehaviour
         if(i>=art.Length) return new Vector2(safe.xMin+unit*(i==Edit?.7f:2),safe.yMax-unit*.7f);
         return Rect.NormalizedToPoint(safe,cfg.items[i].pos);
     }
-    float Size(int i) => i>=art.Length?.59f*unit:unit*art[i].width/112f*cfg.items[i].scale;
+    float Size(int i) => i>=art.Length?.59f*unit:safe.width*art[i].width/3344f*cfg.items[i].scale;
     Vector2 Extent(int i) => new Vector2(Size(i),i==Pedal?Size(i)*art[i].height/art[i].width:Size(i));
     Vector2 Clamp(Vector2 p,int i)
     {
@@ -117,9 +161,9 @@ public sealed class WorldTouchPad : MonoBehaviour
         for(int i=0;i<art.Length;i++)
         {
             var c=art[i].center;
-            float y=i<Steering?c.y/478f:(c.y-480)/461f;
-            float x=i==Stick||i==Steering?c.x*unit/56:safe.width-(1672-c.x)*unit/56;
-            cfg.items[i]=new Placement{pos=new Vector2(x/safe.width,1-y),scale=1,alpha=.88f};
+            float y=i<Steering||i==Punch?c.y/478f:(c.y-480)/461f;
+            float x=c.x*safe.width/1672f;
+            cfg.items[i]=new Placement{pos=new Vector2(x/safe.width,1-y),scale=1,alpha=1f};
             cfg.items[i].pos=Rect.PointToNormalized(safe,Clamp(Center(i),i));
         }
     }
@@ -127,6 +171,29 @@ public sealed class WorldTouchPad : MonoBehaviour
     {
         PlayerPrefs.SetString(Pref,JsonUtility.ToJson(cfg));
         PlayerPrefs.Save();
+    }
+    static Texture2D Fist()
+    {
+        var tex=new Texture2D(128,128,TextureFormat.RGBA32,false);
+        for(int y=0;y<128;y++) for(int x=0;x<128;x++)
+        {
+            float radius=Vector2.Distance(new Vector2(x,y),new Vector2(63.5f,63.5f));
+            var color=radius>63?Color.clear:radius>60?new Color(.45f,.62f,.49f):new Color(.095f,.105f,.11f);
+            bool finger=false;
+            for(int n=0;n<4;n++)
+            {
+                float dx=x-46-n*13,dy=y-Mathf.Clamp(y,67,86-Mathf.Abs(n-1)*4);
+                finger|=dx*dx+dy*dy<35;
+            }
+            if(finger || (x>=40 && x<=90 && y>=45 && y<=58) ||
+               (x>=48 && x<=82 && y>=32 && y<45) ||
+               (x>=32 && x<45 && y>=47 && y<=68) ||
+               (x>=35 && x<=61 && y>=59 && y<=68 && x<39+(69-y)*3))
+                color=Color.white;
+            tex.SetPixel(x,y,color);
+        }
+        tex.Apply(false,true);
+        return tex;
     }
     void LoadIcons()
     {
@@ -136,6 +203,7 @@ public sealed class WorldTouchPad : MonoBehaviour
         {
             var rect=art[i];
             int w=(int)rect.width,h=(int)rect.height;
+            if(i==Punch) {icons[i]=Fist();continue;}
             var pixels=source.GetPixels((int)rect.x,source.height-(int)rect.yMax,w,h);
             for(int y=0;y<h;y++) for(int x=0;x<w;x++)
             {
@@ -144,8 +212,10 @@ public sealed class WorldTouchPad : MonoBehaviour
                 Color c=pixels[k];
                 float edge=i==Pedal?new Vector2(Mathf.Max(0,Mathf.Abs(uv.x)-.12f),
                     Mathf.Max(0,Mathf.Abs(uv.y)-.33f)*h/w).magnitude/.38f:uv.magnitude*2;
-                float alpha=Mathf.Max(c.maxColorComponent,edge<.98f?.39f:0);
-                if((i==Stick || i==Steering) && edge<.53f) c=Color.black;
+                float alpha=Mathf.Clamp01((1-edge)*70);
+                if(c.maxColorComponent<.35f) c=new Color(.095f,.105f,.11f);
+                if(edge>.944f) c=new Color(.45f,.62f,.49f);
+                if((i==Stick || i==Steering) && edge<.55f) c=new Color(.095f,.105f,.11f);
                 pixels[k]=alpha<.025f?Color.clear:new Color(c.r/alpha,c.g/alpha,c.b/alpha,alpha);
             }
             var tex=new Texture2D(w,h,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp};
@@ -188,6 +258,7 @@ public sealed class WorldTouchPad : MonoBehaviour
             if(!inMenu && loader && loader.IsGameLoaded)
             {
                 if(!movement) movement=FindObjectOfType<PlayerMovement>();
+                if(!items) items=FindObjectOfType<ScheduleOne.UI.Items.ItemUIManager>(true);
                 if(!inventory) inventory=FindObjectOfType<PlayerInventory>();
                 if(!pause) pause=FindObjectOfType<PauseMenu>(true);
                 if(!interaction) interaction=FindObjectOfType<InteractionManager>();
@@ -212,9 +283,10 @@ public sealed class WorldTouchPad : MonoBehaviour
     }
     bool Visible(int i)
     {
+        if(Hidden) return false;
         var m=editing?editingMode:mode;
         if(m==Mode.Drive) return i>=Steering && i<=Pedal;
-        if(m==Mode.Walk) return i>=Stick && i<=Jump;
+        if(m==Mode.Walk) return (i>=Stick && i<=Jump) || i==Punch;
         return m==Mode.Phone && i==PhoneKey;
     }
     void RequestSave()
@@ -254,14 +326,29 @@ public sealed class WorldTouchPad : MonoBehaviour
             if(canvas && RectTransformUtility.RectangleContainsScreenPoint(ui.Rect,p,
                 canvas.renderMode==RenderMode.ScreenSpaceOverlay?null:canvas.worldCamera))
             {
-                inventory.Equip(slot);
-                return true;
+                for(int index=0;index<10;index++)
+                    if(inventory.IndexAllSlots(index)==slot)
+                    {
+                        ScheduleOne.GameInput.DeviceNumber=index+1;
+                        if(Application.isBatchMode) Debug.Log("Touch hotbar number "+(index+1));
+                        numberFrame=Time.frameCount;
+                        return true;
+                    }
+                return false;
             }
         }
         return false;
     }
     int Begin(Vector2 p)
     {
+        if(!editing && DeviceSettings.Captures(p)) return Free;
+        if(!editing && !Hidden)
+        {
+            int tool=ToolHit(p);
+            if(tool!=Look) return tool;
+            if((mode==Mode.Walk || mode==Mode.Drive) && PauseRect.Contains(p)) return Pause;
+            if(mode==Mode.Walk && p.y<safe.yMin+unit*1.7f && SelectSlot(p)) return Free;
+        }
         if(editing && Tray.Contains(p)) return EditorHit(p);
         if(mode==Mode.Menu) return DeviceSettings.Captures(p)||Has(CursorFinger)?Free:CursorFinger;
         if(!editing && pause && pause.IsPaused)
@@ -282,10 +369,11 @@ public sealed class WorldTouchPad : MonoBehaviour
             return hit;
         }
         if(hit==Stick || hit==Steering){origin=Center(hit);return hit;}
+        if(hit==Inspect && !DeviceSettings.HoldView) toggledView=!toggledView;
         if(hit==Use && !near) return Action;
         if(hit>=0) return hit;
         if(mode==Mode.Phone || mode==Mode.Work || mode==Mode.Panel) return Has(CursorFinger)?Free:CursorFinger;
-        if(mode==Mode.Walk && p.y<safe.yMin+unit*1.35f && SelectSlot(p)) return Free;
+
         return Has(Look)?Free:Look;
     }
     int pointerUntil=-1;
@@ -319,6 +407,8 @@ public sealed class WorldTouchPad : MonoBehaviour
     {
         Layout();
         var next=Detect();
+        if(Time.frameCount>numberFrame+1) ScheduleOne.GameInput.DeviceNumber=0;
+        if(next!=Mode.Walk || Hidden || DeviceSettings.HoldView) toggledView=false;
 #if UNITY_IOS && !UNITY_EDITOR
         bool alarm=wanted && next!=Mode.Menu && next!=Mode.Loading;
         int phase=alarm?1+(Mathf.FloorToInt(Time.unscaledTime*3f)&1):0;
@@ -357,6 +447,7 @@ public sealed class WorldTouchPad : MonoBehaviour
         {
             nextSave=Time.unscaledTime+15; RequestSave();
         }
+        if(DeviceSettings.Open || (Hidden && (mode==Mode.Walk || mode==Mode.Drive))) { Release();return; }
         var screen=Touchscreen.current;
         var state=new GamepadState();
         bool holdingCrouch=false;
@@ -399,6 +490,13 @@ public sealed class WorldTouchPad : MonoBehaviour
                     if(mode==Mode.Drive) motion.y=0;
                     state.leftStick=motion;
                 }
+                else if(r==TiltLeft || r==TiltRight)
+                {
+                    var tilt=new Vector2(r==TiltLeft?-1:1,0);
+                    if(Filling) state.rightStick=tilt;
+                    else state.leftStick=tilt;
+                }
+                else if(r==Punch) state.rightTrigger=1;
                 else if(r==Look)
                 {
                     float dt=Mathf.Clamp(Time.unscaledDeltaTime,.008f,.04f);
@@ -435,8 +533,7 @@ public sealed class WorldTouchPad : MonoBehaviour
                 else if(r==Action) state.rightTrigger=1;
                 else if(r>=0 && r<art.Length && Visible(r))
                 {
-                    if(r==Inspect) state.leftTrigger=1;
-                    else state=state.WithButton(bindings[r]);
+                    if(r!=Inspect) state=state.WithButton(bindings[r]);
                 }
                 f.last=p;
             }
@@ -450,6 +547,7 @@ public sealed class WorldTouchPad : MonoBehaviour
             if(movement && movement.IsCrouched) state=state.WithButton(GamepadButton.East);
             touchCrouch=false;
         }
+        ScheduleOne.GameInput.DeviceView=mode==Mode.Walk && !editing && (toggledView || (DeviceSettings.HoldView && Has(Inspect)));
         Send(state);
         MouseEvent(pos,pointing);
     }
@@ -464,6 +562,9 @@ public sealed class WorldTouchPad : MonoBehaviour
     }
     void Release()
     {
+        toggledView=false;
+        ScheduleOne.GameInput.DeviceView=false;
+        ScheduleOne.GameInput.DeviceNumber=0;
         System.Array.Clear(fingers,0,fingers.Length);
         Send(default);
         MouseEvent(pointer,false);
@@ -559,9 +660,29 @@ public sealed class WorldTouchPad : MonoBehaviour
         Vector2 center=Center(i),e=Extent(i);
         float alpha=cfg.items[i].alpha;
         if(editing && selected==i) Disc(center,e.x*1.04f,new Color(.3f,1,.45f,.27f));
-        if(wanted && !editing) Disc(center,e.x,(int)(Time.unscaledTime*3)%2==0?new Color(1,0,0,.24f*alpha):new Color(0,.35f,1,.25f*alpha));
+        bool pressed=!editing && (Has(i) || (i==Use && Has(Action)));
+        if(pressed || (wanted && !editing))
+        {
+            GUI.color=pressed?new Color(.38f,1,.52f,alpha):
+                (int)(Time.unscaledTime*3)%2==0?new Color(1,0,0,alpha):new Color(.15f,.45f,1,alpha);
+            var border=e+Vector2.one*(unit*.055f);
+            GUI.DrawTexture(GuiRect(new Rect(center-border,border*2)),icons[i]);
+        }
         GUI.color=new Color(1,1,1,alpha);
         GUI.DrawTexture(GuiRect(new Rect(center-e,e*2)),icons[i]);
+        if(pressed)
+        {
+            if(i==Pedal)
+            {
+                var rect=GuiRect(new Rect(center-e,e*2));
+                rect.height*=.5f;
+                bool gas=previous.rightTrigger>0;
+                if(!gas) rect.y+=rect.height;
+                GUI.color=new Color(.35f,1,.5f,.52f*alpha);
+                GUI.DrawTextureWithTexCoords(rect,icons[i],new Rect(0,gas?.5f:0,1,.5f));
+            }
+            else Disc(center,e.x,new Color(.28f,1,.48f,.32f*alpha));
+        }
         if(i==Stick || i==Steering)
         {
             Vector2 pos=center+previous.leftStick*e.x*.5f;
@@ -571,13 +692,29 @@ public sealed class WorldTouchPad : MonoBehaviour
     }
     void OnGUI()
     {
-        if(Event.current.type!=EventType.Repaint || !circle || unit<=0 || mode==Mode.Loading) return;
+        if(DeviceSettings.Open || Event.current.type!=EventType.Repaint || !circle || unit<=0 || mode==Mode.Loading) return;
         if(text==null) text=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,fontStyle=FontStyle.Bold,padding=new RectOffset()};
         text.fontSize=Mathf.RoundToInt(unit*.28f);
         var color=GUI.color;
         if(mode!=Mode.Menu)
         {
             for(int i=0;i<art.Length;i++) if(Visible(i)) DrawKey(i);
+            if(!editing && !Hidden)
+            {
+                if(mode==Mode.Walk || mode==Mode.Drive)
+                {
+                    var r=PauseRect;
+                    for(int i=0;i<2;i++) Fill(new Rect(r.x+unit*(.31f+.3f*i),r.y+unit*.25f,unit*.16f,unit*.6f),Has(Pause)?Color.green:Color.white);
+                }
+                if(Splitting || Tilting)
+                {
+                    for(int i=0;i<2;i++)
+                    {
+                        Fill(Tool(i),Has((Splitting?SplitLess:TiltLeft)+i)?new Color(.1f,.57f,.26f):new Color(.045f,.055f,.06f));
+                        Label(Tool(i),Splitting?(i==0?"−1":"+1"):Filling?(i==0?"Less":"Fill"):(i==0?"Tilt <":"Tilt >"));
+                    }
+                }
+            }
             if(editing) DrawEditor();
             else if(pause && pause.IsPaused)
                 for(int i=Edit;i<=Save;i++)

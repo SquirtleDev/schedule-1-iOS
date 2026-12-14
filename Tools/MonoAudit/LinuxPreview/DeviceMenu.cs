@@ -1,3 +1,5 @@
+using System.IO;
+using ScheduleOne.Persistence;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.SceneManagement;
@@ -37,8 +39,41 @@ public sealed class DeviceMenu : MonoBehaviour
         rect.offsetMin=rect.offsetMax=Vector2.zero;
         return image;
     }
+    // The regular menu only reads Players/Player_0. Until the town save
+    // exists, look in the tutorial checkpoint without writing to either slot.
+    static bool Preview(ScheduleOne.UI.MainMenu.MainMenuRig rig,string root)
+    {
+        var folder=Path.Combine(root,"Players","Player_0");
+        var file=Path.Combine(folder,"Appearance.json");
+        var clothing=Path.Combine(folder,"Clothing.json");
+        if(!File.Exists(file) || !File.Exists(clothing)) return false;
+        try
+        {
+            var player=JsonUtility.FromJson<ScheduleOne.Avatar.Player.PlayerAppearance>(File.ReadAllText(file));
+            if(player==null || !player.IsValid() ||
+                !ScheduleOne.Persistence.Datas.ItemSet.TryDeserialize(File.ReadAllText(clothing),out var set)) return false;
+            var outfit=new System.Collections.Generic.List<ScheduleOne.Core.Avatar.SerializedAvatarObject>();
+            foreach(var item in set.Items)
+                if(item is ScheduleOne.Clothing.ClothingInstance worn) outfit.Add(worn.GetSerializedAvatarObject());
+            if(outfit.Count==0) return false;
+            rig.Avatar.Appearance.ApplyNakedAppearance(player.GenerateNakedAppearance());
+            rig.Avatar.gameObject.SetActive(true);
+            rig.Avatar.Appearance.ApplyOutfit(outfit);
+            Debug.Log("Menu preview loaded from "+Path.GetFileName(root));
+            return true;
+        }
+        catch(System.Exception error) when(error is IOException || error is System.ArgumentException)
+        {
+            Debug.LogWarning("Menu preview unavailable "+error.Message);
+            return false;
+        }
+    }
+    ScheduleOne.UI.MainMenu.MainMenuRig rig;
+    bool attempted;
     void Install()
     {
+        rig=FindObjectOfType<ScheduleOne.UI.MainMenu.MainMenuRig>(true);
+        attempted=false;
         var bank=home.Find("Bank");
         var background=home.parent.Find("Background");
         if(background)
@@ -115,6 +150,14 @@ public sealed class DeviceMenu : MonoBehaviour
             {
                 var panel=GameObject.Find("MainMenu/Home");
                 if(panel) {home=panel.transform;Install();}
+            }
+            if(!attempted && Home && rig && rig.Avatar && !rig.Avatar.gameObject.activeSelf)
+            {
+                attempted=true;
+                var slot=LoadManager.LastPlayedGame;
+                if(slot==null || string.IsNullOrEmpty(slot.SavePath) ||
+                    !Preview(rig,Path.Combine(slot.SavePath,"TutorialProgress")))
+                    Preview(rig,Path.Combine(Application.streamingAssetsPath,"DefaultTutorialSave"));
             }
             if(!intro && SceneManager.GetActiveScene().name=="Main")
             {

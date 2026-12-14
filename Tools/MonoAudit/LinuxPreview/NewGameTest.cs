@@ -103,6 +103,18 @@ public static class NewGameTest
             RenderTexture.active=prev; RenderTexture.ReleaseTemporary(rt);Object.Destroy(tex);
         }
     }
+    public static void CheckRig()
+    {
+        foreach(var anim in Object.FindObjectsOfType<Animator>(true).Where(x=>x.avatar && x.avatar.name=="AvatarFBXAvatar").OrderByDescending(x=>x.isActiveAndEnabled).Take(14))
+        {
+            Debug.Log($"RIG {PathOf(anim.transform)} active={anim.isActiveAndEnabled} valid={anim.avatar.isValid} human={anim.isHuman} ctrl={anim.runtimeAnimatorController} init={anim.isInitialized} speed={anim.speed} cull={anim.cullingMode}");
+            if(!anim.isInitialized || !anim.isHuman) continue;
+            var arm=anim.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+            var leg=anim.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
+            Debug.Log($"POSE {anim.name} arm={arm?.localEulerAngles} leg={leg?.localEulerAngles} state={anim.GetCurrentAnimatorStateInfo(0).normalizedTime} clips="+string.Join(",",anim.GetCurrentAnimatorClipInfo(0).Select(c=>c.clip.name+" human="+c.clip.humanMotion+" weight="+c.weight)));
+        }
+        Debug.Log("NAV count "+Object.FindObjectsOfType<UnityEngine.AI.NavMeshAgent>().Count(x=>x.enabled && x.isOnNavMesh));
+    }
     static void InspectScene()
     {
         foreach(var camera in Object.FindObjectsOfType<Camera>())
@@ -560,7 +572,7 @@ public static class NewGameTest
             if(now-started>1800 || (scene=="Menu" && now-started>60 && step<4)){Finish(3);return;}
             if(now<next || scene!="Menu")return;
             next=now+2;
-            if(step==0){InspectScene();if(!Resume) ScreenCheck("Home");}
+            if(step==0){DeviceSettings.CheckDisplay();CheckRig();InspectScene();if(!Resume) ScreenCheck("Home");}
             if (Resume && step < 4)
             {
                 if(step==0)

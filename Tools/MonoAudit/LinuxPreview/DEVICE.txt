@@ -9,21 +9,15 @@ To install, select the Unity-iPhone target and your team in Signing &
 Capabilities. Replace com.monoaudit.privateworld with your provisioned
 app ID. Select a connected iPhone and use Product > Run.
 
-Play in landscape. Tap the gear on the main menu for frame rate, frame time,
-Unity memory usage and autosaves. The default interval is five minutes.
-Session.log in the app's Documents folder starts over on each launch.
+Open the translucent gear from Home or Pause. Device settings include the FPS counter, frame time, Unity memory, autosave interval, screen fit, render scale, target FPS, controller visibility and the eye button. Autosave defaults to five minutes. Copy Session.log from Documents before relaunching.
 
-Swipe empty space to turn. Push the stick farther to sprint. Tap a hotbar
-slot to equip it. Tap the hand to interact or use the equipped item. Hold
-the eye for secondary action. Tap the jump icon to jump or hold to crouch.
-Tap the phone or flashlight to toggle it. In a vehicle use the left stick
-to steer, the upper and lower chevrons to accelerate and reverse, the brake
-to stop and the door to exit. Tap or drag directly in task and inventory
-screens. Tap the top center to pause during play or go back from a panel.
+The screen fit choices are full screen, safe area, 16:9 and 18:9. The camera viewport changes independently of render scale. The overlay controls stay inside the safe area. Lower render scale for less GPU work. Target FPS ranges from 15 to 120. The display, device power settings, temperature and workload can limit the actual rate.
 
-Pause to use Save or Edit. Drag buttons in Edit and adjust their size and
-opacity. Dock high or Dock low moves the toolbar. On foot and Driving select
-the layout to edit. Done saves the layout. Reset restores the defaults.
+Pressed controls highlight green. Swipe open space to turn. Push the stick fully to sprint. Tap a hotbar slot to send its number key, including while moving. Tap an equipped slot again to put the item away. Use the hand for nearby interaction or primary action. The fist uses the game's primary action, so empty your hands to punch. The eye toggles the external character camera. Change it to Hold in device settings for a momentary view. Tap jump or hold it to crouch. In a vehicle use the pedal ends for forward and reverse.
+
+Use the pause bars at the top right. Tap X to leave settings or a handover. Use a finger directly on inventories and task screens. While dragging a stack, use a second finger on the minus or plus button to adjust the amount before dropping it. When pouring, drag with one finger and use the tilt buttons with another. Use Fill at a tap.
+
+Pause and tap Edit to move buttons, resize them or adjust opacity. Choose On foot or Driving to edit each layout. Done saves the layout. Reset restores the defaults. Build 7 starts a separate layout to accommodate the fist and reference button sizes. The previous saved layout remains stored.
 
 Use Save after the scene has finished loading. Wait for save completion
 before leaving. The tutorial writes to TutorialProgress inside the slot.

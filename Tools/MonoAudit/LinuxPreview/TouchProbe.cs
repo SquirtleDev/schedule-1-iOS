@@ -37,6 +37,7 @@ public static class TouchProbe
         int age=Time.frameCount-start;
         if(age<15 || age==lastAge) return;
         lastAge=age;
+        if(age==15 || age==24 || age==31) NewGameTest.CheckRig();
         // Preserve the dynamic update edge consumed by GameplayMenu.WasPressedThisFrame.
         if(age<65) InputSystem.Update();
         if(age>=16 && age<=27)

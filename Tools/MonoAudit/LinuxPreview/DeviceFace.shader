@@ -54,6 +54,7 @@ Shader "Device/Face"
                 half a=saturate(layer.a*tint.a);
                 return skin*(1-a)+half4(layer.rgb*tint.rgb,1)*a;
             }
+            float _DeviceMenuFill;
             half3 diffuse(Light source, half3 normalWS)
             {
                 return source.color*saturate(dot(normalWS,source.direction))*source.distanceAttenuation*source.shadowAttenuation;
@@ -73,7 +74,7 @@ Shader "Device/Face"
                 int count=GetAdditionalLightsCount();
                 for(int k=0;k<count;++k) light+=diffuse(GetAdditionalLight((uint)k,i.world),n);
                 #endif
-                return half4(albedo.rgb*light,albedo.a);
+                return half4(albedo.rgb*max(light,_DeviceMenuFill),albedo.a);
             }
             ENDHLSL
         }

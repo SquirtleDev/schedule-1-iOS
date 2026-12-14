@@ -50,8 +50,11 @@ MonoBehaviour:
     if ids or not blocks: raise ValueError((path,len(ids)))
     print('Stage effects' if vfx else 'Stage agents',path.name,len(blocks))
     update(path,s.rstrip(b'\n')+b'\n'+b''.join(blocks))
-for path in [assets/'Scenes/Main.unity',assets/'GameObject/SpecialCustomerNPC.prefab',assets/'GameObject/SpecialCustomerLeaderNPC.prefab']:
+for path in [assets/'Scenes/Main.unity',assets/'Scenes/Tutorial.unity',assets/'GameObject/SpecialCustomerNPC.prefab',assets/'GameObject/SpecialCustomerLeaderNPC.prefab']:
     attach_script(path,guid,False)
+if '--agents-only' in sys.argv:
+    shutil.copy2(Path(__file__).with_name('DeviceAgent.cs'),assets)
+    sys.exit(0)
 effectGuid='5615b22188034398ac519fba7014ce43'
 for path in [assets/'Scenes/Main.unity',assets/'Scenes/Tutorial.unity',*assets.rglob('*.prefab')]:
     if b'VisualEffect:\n' in path.read_bytes(): attach_script(path,effectGuid,True)

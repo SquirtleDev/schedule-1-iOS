@@ -23,3 +23,4 @@ docker run --name "world-ios-${out##*.}" --memory=14g --memory-swap=14g --rm \
     -executeMethod WorldIOSBuild.Export -logFile /private/output/editor.log \
     -job-worker-count 3 -overrideMaxTextureSize 0
 test -s "$out/Xcode/Unity-iPhone.xcodeproj/project.pbxproj"
+python3 "$(dirname "$0")/install-app-icon.py" "$project" "$out/Xcode"
