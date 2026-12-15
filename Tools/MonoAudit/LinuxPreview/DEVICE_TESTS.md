@@ -40,6 +40,10 @@ The agent-only step assumes the existing effects setup and DeviceAgent script me
 
 ## Build 8 verification
 
+- Linux preview passed Continue, rack transfer, holstering, hotbar selection while moving, saved inventory and return to Menu. A separate camera capture showed the clothed avatar beside the RV. That capture excludes immediate-mode overlays. Capturing immediately before the simulated tap doubled its coordinates, so the passing input run used the original separate capture path.
+- The version test showed v0.4.7.6 and hid the indicator for v0.4.7.5, v0.4.7.4 and a missing file. The four viewport modes and five render scale selections passed the editor check.
+- Xcode compiled and linked ARM64. The downloaded IPA passed its SHA-256 and CRC checks. All 102 Unity data files matched the export, including the 73 Raw files. Both RV maps and the bungalow exterior retained 4096 pixels per side and all 13 mip levels.
+
 - The menu test reads newer, equal and older versions through UnityWebRequest, then removes the fixture to exercise a failed request. The game contacts the public manifest only outside the batch test.
 - The display controls default to native scale, full texture detail and normal view distance. Thermal scaling is optional. Texture quality sets the global mip limit for eligible textures. UI textures without mipmaps retain their source resolution. Screen scale changes the entire iPhone framebuffer. Distance changes camera and forest visibility without altering quest, save or NPC state.
 - The status strip measures the Saves directory when entering Home. A dash means the device did not report a reading. The thermal description is an iOS state.
