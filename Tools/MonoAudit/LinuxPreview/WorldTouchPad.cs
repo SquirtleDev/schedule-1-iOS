@@ -17,7 +17,7 @@ public sealed class WorldTouchPad : MonoBehaviour
     const int Stick=0, PhoneKey=1, Light=2, Use=3, Inspect=4, Jump=5,
         Steering=6, CarPhone=7, Exit=8, Brake=9, Pedal=10,
         Punch=11, Aim=12, Crouch=13, Drop=14, Bag=15, CarBag=16, CarAim=17,
-        Edit=18, Save=19, Back=20, Pause=21, TiltLeft=22, TiltRight=23, SplitLess=24, SplitMore=25,
+        Edit=18, Save=19, Back=20, Pause=21, TiltLeft=22, TiltRight=23, SplitLess=24, SplitMore=25, EscapeKey=26,
         Look=-2, CursorFinger=-3, Free=-1;
     const string Pref="TouchLayout.v5";
     static readonly Rect[] art={
@@ -67,6 +67,17 @@ public sealed class WorldTouchPad : MonoBehaviour
         }
     }
     Rect PauseRect=>new Rect(safe.xMax-unit*(mode==Mode.Drive?1.1f:2.55f),safe.yMax-unit*1.1f,unit*1.1f,unit*1.1f);
+    Rect EscapeRect
+    {
+        get
+        {
+            var r=PauseRect;
+            // In the car the phone occupies the space to the left of Pause.
+            if(mode==Mode.Drive) r.y-=r.height;
+            else r.x-=r.width;
+            return r;
+        }
+    }
     Rect Tool(int n)=>new Rect(safe.xMax-unit*(3.28f-1.54f*n),safe.yMin+unit*.55f,unit*1.42f,unit);
     bool Splitting=>items && items.IsCurrentlyDragging && !items.IsDraggingCash && items.draggedSlot &&
         items.tempIcon && items.draggedSlot.assignedSlot!=null && items.draggedSlot.assignedSlot.Quantity>1;
@@ -99,6 +110,18 @@ public sealed class WorldTouchPad : MonoBehaviour
     Vector2 origin, pointer;
     Gamepad pad;
     Mouse mouse;
+    Keyboard escapeKeyboard;
+    bool escapeDown;
+    // Escape is bound to PrimaryExit and UIBack. Gamepad East also toggles crouch.
+    void SendEscape(bool down)
+    {
+        if(down==escapeDown) return;
+        if(down && (escapeKeyboard==null || !escapeKeyboard.added))
+            escapeKeyboard=InputSystem.AddDevice<Keyboard>();
+        if(escapeKeyboard!=null && escapeKeyboard.added)
+            InputSystem.QueueStateEvent(escapeKeyboard,down?new KeyboardState(Key.Escape):default(KeyboardState));
+        escapeDown=down;
+    }
     GamepadState previous;
     Texture2D circle;
     GUIStyle text;
@@ -155,6 +178,7 @@ public sealed class WorldTouchPad : MonoBehaviour
     public Vector2 LookCenter => new Vector2(safe.xMin+safe.width*.52f,safe.center.y);
     public float Radius => Size(Stick);
 #if UNITY_EDITOR
+    public Vector2 EscapeCenter => EscapeRect.center;
     public Vector2 MoveInput => previous.leftStick;
 #endif
 
@@ -360,6 +384,7 @@ public sealed class WorldTouchPad : MonoBehaviour
         if(!editing && DeviceSettings.Captures(p)) return Free;
         if(!editing && (!Hidden || mode==Mode.Work))
         {
+            if(mode!=Mode.Menu && EscapeRect.Contains(p)) return EscapeKey;
             int tool=ToolHit(p);
             if(tool!=Look) return tool;
             if((mode==Mode.Walk || mode==Mode.Drive) && PauseRect.Contains(p)) return Pause;
@@ -449,7 +474,7 @@ public sealed class WorldTouchPad : MonoBehaviour
     Sprite interactSprite;
     int Source()
     {
-        if(Keyboard.current!=null && Keyboard.current.anyKey.wasPressedThisFrame) return 3;
+        if(Keyboard.current!=null && Keyboard.current!=escapeKeyboard && Keyboard.current.anyKey.wasPressedThisFrame) return 3;
         if((!Hidden || mode==Mode.Work) && Touchscreen.current!=null && Touchscreen.current.primaryTouch.press.isPressed) return 0;
         var current=Gamepad.current;
         if(current!=null && current!=pad && (Hidden || scheme<0 || current.wasUpdatedThisFrame &&
@@ -560,7 +585,7 @@ public sealed class WorldTouchPad : MonoBehaviour
             // Releasing and re-pressing it during the menu animation closes the app.
             if(next==Mode.Menu || next==Mode.Loading) Release();
             else for(int i=0;i<fingers.Length;i++)
-                if(fingers[i].role!=PhoneKey && fingers[i].role!=Pause && fingers[i].role!=Back)
+                if(fingers[i].role!=PhoneKey && fingers[i].role!=Pause && fingers[i].role!=Back && fingers[i].role!=EscapeKey)
                     fingers[i]=default;
             ResetPrompts();
             pending=null;
@@ -576,7 +601,7 @@ public sealed class WorldTouchPad : MonoBehaviour
         }
         if(!saving && Time.unscaledTime>labelUntil) saveLabel="Save";
         Input.simulateMouseWithTouches=!editing && (mode==Mode.Menu ||
-            (!Has(PhoneKey) && !Has(Back) && (mode==Mode.Panel || mode==Mode.Work || mode==Mode.Phone)));
+            (!Has(PhoneKey) && !Has(Back) && !Has(EscapeKey) && (mode==Mode.Panel || mode==Mode.Work || mode==Mode.Phone)));
         if(mode==Mode.Loading) return;
         if(mode!=Mode.Menu && pad==null) pad=InputSystem.AddDevice<Gamepad>();
         if(mode==Mode.Walk && !editing && saves && !saves.IsSaving && Time.timeScale>0 &&
@@ -663,6 +688,7 @@ public sealed class WorldTouchPad : MonoBehaviour
         }
         if(editing) { state=default;pointing=false; }
         ScheduleOne.GameInput.DeviceView=mode==Mode.Walk && !editing && (toggledView || (DeviceSettings.HoldView && Has(Inspect)));
+        SendEscape(!editing && Has(EscapeKey));
         Send(state);
         MouseEvent(pos,pointing);
     }
@@ -681,6 +707,7 @@ public sealed class WorldTouchPad : MonoBehaviour
         ScheduleOne.GameInput.DeviceView=false;
         ScheduleOne.GameInput.DeviceNumber=0;
         System.Array.Clear(fingers,0,fingers.Length);
+        SendEscape(false);
         Send(default);
         MouseEvent(pointer,false);
     }
@@ -695,6 +722,7 @@ public sealed class WorldTouchPad : MonoBehaviour
         if(!quitting && Application.isPlaying)
         {
             if(pad!=null && pad.added) InputSystem.RemoveDevice(pad);
+            if(escapeKeyboard!=null && escapeKeyboard.added) InputSystem.RemoveDevice(escapeKeyboard);
             if(mouse!=null && mouse.added) InputSystem.RemoveDevice(mouse);
         }
         ResetPrompts();
@@ -828,6 +856,13 @@ public sealed class WorldTouchPad : MonoBehaviour
                     var r=PauseRect;
                     for(int i=0;i<2;i++) Fill(new Rect(r.x+unit*(.31f+.3f*i),r.y+unit*.25f,unit*.16f,unit*.6f),Has(Pause)?Color.green:Color.white);
                 }
+                var cross=EscapeRect;
+                var matrix=GUI.matrix;
+                GUIUtility.RotateAroundPivot(45,GuiRect(cross).center);
+                var ink=Has(EscapeKey)?Color.green:Color.white;
+                Fill(new Rect(cross.center.x-.4f*unit,cross.center.y-.075f*unit,.8f*unit,.15f*unit),ink);
+                Fill(new Rect(cross.center.x-.075f*unit,cross.center.y-.4f*unit,.15f*unit,.8f*unit),ink);
+                GUI.matrix=matrix;
                 if(Splitting || Tilting)
                 {
                     for(int i=0;i<2;i++)

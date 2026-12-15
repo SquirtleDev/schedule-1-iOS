@@ -177,7 +177,7 @@ public static class RackProbe
                     if(HasTool(slot))
                     {
                         Debug.Log("RACK drag verified");
-                        start=new Vector2(Screen.width*.5f,Screen.height-8);
+                        start=pad.EscapeCenter;
                         Contact(10,start,TouchPhase.Began);
                         Next(5);return false;
                     }
