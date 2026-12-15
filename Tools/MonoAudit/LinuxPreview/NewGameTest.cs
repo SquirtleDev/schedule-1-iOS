@@ -172,7 +172,8 @@ public static class NewGameTest
     }
     static UnityEngine.InputSystem.Touchscreen menuScreen;
     static Vector2 menuPos;
-    static int menuFrame;
+    static int menuFrame,menuClicks,quickStart;
+    static readonly bool QuickTap=Environment.GetEnvironmentVariable("PRIVATE_QUICK_TAP")=="1";
     static void MenuContact(UnityEngine.InputSystem.TouchPhase phase)
     {
         UnityEngine.InputSystem.InputSystem.QueueStateEvent(menuScreen,new UnityEngine.InputSystem.LowLevel.TouchState{touchId=9,position=menuPos,phase=phase});
@@ -181,7 +182,7 @@ public static class NewGameTest
     {
         if(!b || !b.gameObject.activeInHierarchy || !b.interactable) throw new Exception("Unavailable button at step "+step);
         Debug.Log("FLOW press "+PathOf(b.transform));
-        if(step==0 && Resume)
+        if(step==0 && (Resume || QuickTap))
         {
             UnityEngine.InputSystem.InputSystem.settings.editorInputBehaviorInPlayMode=UnityEngine.InputSystem.InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             UnityEngine.InputSystem.InputSystem.settings.backgroundBehavior=UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
@@ -189,9 +190,16 @@ public static class NewGameTest
             var c=b.GetComponentInParent<Canvas>();
             var r=(RectTransform)b.transform;
             menuPos=RectTransformUtility.WorldToScreenPoint(c.renderMode==RenderMode.ScreenSpaceOverlay?null:c.worldCamera,r.TransformPoint(r.rect.center));
-            Debug.Log("MENU touch Continue "+menuPos);
+            Debug.Log("MENU touch "+b.name+" "+menuPos);
             menuFrame=Time.frameCount;
             MenuContact(UnityEngine.InputSystem.TouchPhase.Began);
+            if(QuickTap)
+            {
+                quickStart=Time.frameCount;
+                b.onClick.AddListener(()=>menuClicks++);
+                MenuContact(UnityEngine.InputSystem.TouchPhase.Ended);
+                menuFrame=0;
+            }
             return;
         }
         b.onClick.Invoke();
@@ -205,6 +213,10 @@ public static class NewGameTest
         EditorSettings.enterPlayModeOptionsEnabled = oldEnabled;
         foreach(var pad in Object.FindObjectsOfType<WorldTouchPad>())
             pad.SendMessage("OnApplicationQuit",SendMessageOptions.DontRequireReceiver);
+        // The editor tears down the coroutine service before the preview eyes.
+        // Let the menu avatar stop its blink routines while the service exists.
+        var rig=Object.FindObjectOfType<ScheduleOne.UI.MainMenu.MainMenuRig>();
+        if(rig && rig.Avatar) rig.Avatar.gameObject.SetActive(false);
         EditorApplication.Exit(code);
     }
     static void CapturePlayerView(string name)
@@ -374,6 +386,8 @@ public static class NewGameTest
                 menuFrame=0;
                 MenuContact(UnityEngine.InputSystem.TouchPhase.Ended);
             }
+            // The input system queues mouse events for the next dynamic update.
+            if(QuickTap && quickStart>0 && Time.frameCount-quickStart<8) return;
             double now=EditorApplication.timeSinceStartup;
             if(started==0){started=now;next=now+4;}
             string scene=SceneManager.GetActiveScene().name;
@@ -573,8 +587,14 @@ public static class NewGameTest
             if(now-started>1800 || (scene=="Menu" && now-started>60 && step<4)){Finish(3);return;}
             if(now<next || scene!="Menu")return;
             next=now+2;
+            if(QuickTap && step==1)
+            {
+                Debug.Log("MENU same-frame tap clicks="+menuClicks);
+                Finish(menuClicks==1 ? 0 : 2);
+                return;
+            }
             if(step==0 && !DeviceDashboard.Verified) return;
-            if(step==0){DeviceSettings.CheckDisplay();CheckRig();InspectScene();if(!Resume) ScreenCheck("Home");}
+            if(step==0){DeviceSettings.CheckDisplay();CheckRig();InspectScene();if(!Resume && !QuickTap) ScreenCheck("Home");}
             if (Resume && step < 4)
             {
                 if(step==0)

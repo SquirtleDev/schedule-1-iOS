@@ -367,6 +367,7 @@ public sealed class DeviceSettings : MonoBehaviour
     }
     void OnGUI()
     {
+        if(DeviceMenu.WaitingForMenu) return;
         if(!Gear && !NativeOpen && !DealOpen && summary.Length==0) return;
         if(button==null)
         {

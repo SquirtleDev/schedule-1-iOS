@@ -150,9 +150,11 @@ public sealed class DeviceDashboard : MonoBehaviour
         s=r.width/320;
         GUI.matrix=Matrix4x4.TRS(r.position,Quaternion.identity,Vector3.one*s);
         float h=r.height/s;
-        Box(new Rect(0,0,320,h),.055f);
+        // IMGUI draws these tint values directly into the linear target.
+        bool linear=QualitySettings.activeColorSpace==ColorSpace.Linear;
+        Box(new Rect(0,0,320,h),linear?Mathf.GammaToLinearSpace(14f/255):14f/255);
         GUI.DrawTextureWithTexCoords(new Rect(10,10,300,100),header,new Rect(708f/header.width,1-270f/header.height,585f/header.width,195f/header.height));
-        Box(new Rect(10,110,300,h-124),.18f);
+        Box(new Rect(10,110,300,h-124),linear?Mathf.GammaToLinearSpace(47f/255):47f/255);
         Box(new Rect(108,122,2,h-150),.37f);
         text.fontSize=14;
         for(int i=0;i<notes.Length;i++)

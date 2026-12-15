@@ -15,8 +15,14 @@ public sealed class DeviceMenu : MonoBehaviour
     CanvasGroup group;
     readonly Texture2D[] sources=new Texture2D[2];
     readonly Sprite[] display=new Sprite[2];
-    public static bool Home => SceneManager.GetActiveScene().name=="Menu" && current && current.home &&
-        current.home.gameObject.activeInHierarchy && (!current.loading || !current.loading.IsOpen);
+    Renderer van;
+    CanvasGroup fade;
+    bool presented;
+    public static bool WaitingForMenu => SceneManager.GetActiveScene().name=="Menu" &&
+        (!current || !current.home || !current.presented);
+    public static bool Home => current && current.presented && current.HomeActive;
+    bool HomeActive => SceneManager.GetActiveScene().name=="Menu" && home &&
+        home.gameObject.activeInHierarchy && (!loading || !loading.IsOpen);
     static DeviceMenu current;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -74,10 +80,23 @@ public sealed class DeviceMenu : MonoBehaviour
     bool previewReady;
     float retryAfter;
     readonly System.Collections.Generic.List<SkinnedMeshRenderer> previewMeshes=new System.Collections.Generic.List<SkinnedMeshRenderer>();
-    readonly MaterialPropertyBlock previewProperties=new MaterialPropertyBlock();
+    MaterialPropertyBlock previewProperties;
+    void Awake()
+    {
+        previewProperties=new MaterialPropertyBlock();
+    }
+    void PresentMenu()
+    {
+        if(presented || !HomeActive || (group && group.alpha<.95f) ||
+           (fade && fade.isActiveAndEnabled && fade.alpha>.05f)) return;
+        // isVisible reflects the previous rendered frame. In batch mode the
+        // preview only renders on demand, after its menu checks have run.
+        presented=van && van.enabled && van.gameObject.activeInHierarchy &&
+            (van.isVisible || Application.isBatchMode);
+    }
     void RefreshPreview()
     {
-        if(!Home || Time.unscaledTime<retryAfter) return;
+        if(!HomeActive || Time.unscaledTime<retryAfter) return;
         if(!rig) rig=FindObjectOfType<ScheduleOne.UI.MainMenu.MainMenuRig>(true);
         if(!rig || !rig.Avatar || !rig.Avatar.Appearance) return;
         var avatar=rig.Avatar;
@@ -119,6 +138,11 @@ public sealed class DeviceMenu : MonoBehaviour
         RenderSettings.fog=false;
         Shader.SetGlobalFloat("_DeviceMenuFill",.86f);
         previewReady=false;retryAfter=0;
+        presented=false;
+        var rv=GameObject.Find("Scene/RV/rv/Main");
+        van=rv ? rv.GetComponent<Renderer>() : null;
+        var cover=GameObject.Find("FullScreenFade");
+        fade=cover ? cover.GetComponent<CanvasGroup>() : null;
         var bank=home.Find("Bank");
         var background=home.parent.Find("Background");
         if(background)
@@ -207,7 +231,11 @@ public sealed class DeviceMenu : MonoBehaviour
                 if(root) intro=root.transform.Find("Container/Canvas/Logo/Image");
             }
         }
-        if(group && Home) group.blocksRaycasts=!DeviceSettings.Open;
+        if(home && HomeActive)
+        {
+            PresentMenu();
+            if(group) group.blocksRaycasts=!DeviceSettings.Open;
+        }
         if(intro && intro.gameObject.activeInHierarchy)
         {
             var image=intro.GetComponent<Image>();

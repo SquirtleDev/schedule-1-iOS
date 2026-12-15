@@ -8,7 +8,10 @@ using ScheduleOne.Interaction;
 using ScheduleOne.PlayerTasks;
 using ScheduleOne.UI;
 using ScheduleOne.UI.Phone;
-using TouchPhase = UnityEngine.InputSystem.TouchPhase;
+using TouchHistory = UnityEngine.InputSystem.EnhancedTouch.Touch;
+using TouchSupport = UnityEngine.InputSystem.EnhancedTouch.EnhancedTouchSupport;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.EventSystems;
 
 // Contacts own their action until release. A swipe crossing a button never presses it.
 public sealed class WorldTouchPad : MonoBehaviour
@@ -17,7 +20,7 @@ public sealed class WorldTouchPad : MonoBehaviour
     const int Stick=0, PhoneKey=1, Light=2, Use=3, Inspect=4, Jump=5,
         Steering=6, CarPhone=7, Exit=8, Brake=9, Pedal=10,
         Punch=11, Aim=12, Crouch=13, Drop=14, Bag=15, CarBag=16, CarAim=17,
-        Edit=18, Save=19, Back=20, Pause=21, TiltLeft=22, TiltRight=23, SplitLess=24, SplitMore=25, EscapeKey=26,
+        Edit=18, Save=19, Pause=21, TiltLeft=22, TiltRight=23, SplitLess=24, SplitMore=25, EscapeKey=26,
         Look=-2, CursorFinger=-3, Free=-1;
     const string Pref="TouchLayout.v5";
     static readonly Rect[] art={
@@ -269,6 +272,7 @@ public sealed class WorldTouchPad : MonoBehaviour
         if(cfg==null || cfg.items==null || cfg.items.Length!=art.Length) Defaults();
         LoadIcons();
         oldMouse=Input.simulateMouseWithTouches;
+        TouchSupport.Enable();
 
         circle=new Texture2D(96,96,TextureFormat.RGBA32,false);
         for(int y=0;y<96;y++) for(int x=0;x<96;x++)
@@ -401,8 +405,6 @@ public sealed class WorldTouchPad : MonoBehaviour
             }
             if((p-Center(Save)).magnitude<Size(Save)){RequestSave();return Free;}
         }
-        if(!editing && Mathf.Abs(p.x-safe.center.x)<unit*1.35f && p.y>safe.yMax-.7f*unit)
-            return mode==Mode.Walk || mode==Mode.Drive || (pause && pause.IsPaused)?Pause:Back;
         int hit=Hit(p);
         if(editing)
         {
@@ -418,6 +420,45 @@ public sealed class WorldTouchPad : MonoBehaviour
 
         return Has(Look)?Free:Look;
     }
+    // DefaultInputActions binds UI clicks to both every touch and the mouse.
+    // Forward only the cursor contact to uGUI. A tilt or split contact must
+    // never click the surface underneath it or cancel the current drag.
+    InputSystemUIInputModule routed;
+    static void RouteMouse(InputActionReference reference)
+    {
+        var action=reference?.action;
+        if(action==null) return;
+        var bindings=action.bindings;
+        for(int i=0;i<bindings.Count;i++)
+            if(bindings[i].effectivePath?.StartsWith("<Touchscreen>/",System.StringComparison.OrdinalIgnoreCase)==true)
+                action.ApplyBindingOverride(i,string.Empty);
+    }
+    void RouteUI()
+    {
+        var events=EventSystem.current;
+        if(!events || (routed && routed==events.currentInputModule)) return;
+        routed=events.currentInputModule as InputSystemUIInputModule;
+        if(!routed) return;
+        RouteMouse(routed.point);
+        RouteMouse(routed.leftClick);
+    }
+
+    // Task.UpdateDraggablePhysics reads MotionAxis.x in FixedUpdate. Sending
+    // a gamepad here switches PlayerInput away from the held mouse button.
+    float tiltAxis, priorAxis;
+    void SetTilt(float value)
+    {
+        ref var axis=ref ScheduleOne.GameInput.MotionAxis.x;
+        if(tiltAxis!=0 && axis==tiltAxis) axis=priorAxis;
+        tiltAxis=value;
+        if(value==0) return;
+        priorAxis=axis;
+        axis=value;
+    }
+    void FixedUpdate()
+    {
+        if(tiltAxis!=0) SetTilt(mode==Mode.Work && Tilting && !Filling ? tiltAxis : 0);
+    }
     int pointerUntil=-1;
     void MouseEvent(Vector2 pos,bool down)
     {
@@ -430,7 +471,7 @@ public sealed class WorldTouchPad : MonoBehaviour
         }
         pointerUntil=Time.frameCount+2;
         // Present the position paired with the button event processed this frame.
-        ScheduleOne.GameInput.DevicePointerPosition=mouseDown?pointer:pos;
+        ScheduleOne.GameInput.DevicePointerPosition=mouseDown && down?pointer:pos;
         ScheduleOne.GameInput.DevicePointerDown=true;
         if(mouse==null || !mouse.added) mouse=InputSystem.AddDevice<Mouse>();
         var delta=mouseDown?pos-pointer:Vector2.zero;
@@ -585,7 +626,7 @@ public sealed class WorldTouchPad : MonoBehaviour
             // Releasing and re-pressing it during the menu animation closes the app.
             if(next==Mode.Menu || next==Mode.Loading) Release();
             else for(int i=0;i<fingers.Length;i++)
-                if(fingers[i].role!=PhoneKey && fingers[i].role!=Pause && fingers[i].role!=Back && fingers[i].role!=EscapeKey)
+                if(fingers[i].role!=PhoneKey && fingers[i].role!=Pause && fingers[i].role!=EscapeKey)
                     fingers[i]=default;
             ResetPrompts();
             pending=null;
@@ -601,7 +642,7 @@ public sealed class WorldTouchPad : MonoBehaviour
         }
         if(!saving && Time.unscaledTime>labelUntil) saveLabel="Save";
         Input.simulateMouseWithTouches=!editing && (mode==Mode.Menu ||
-            (!Has(PhoneKey) && !Has(Back) && !Has(EscapeKey) && (mode==Mode.Panel || mode==Mode.Work || mode==Mode.Phone)));
+            (!Has(PhoneKey) && !Has(EscapeKey) && (mode==Mode.Panel || mode==Mode.Work || mode==Mode.Phone)));
         if(mode==Mode.Loading) return;
         if(mode!=Mode.Menu && pad==null) pad=InputSystem.AddDevice<Gamepad>();
         if(mode==Mode.Walk && !editing && saves && !saves.IsSaving && Time.timeScale>0 &&
@@ -610,31 +651,45 @@ public sealed class WorldTouchPad : MonoBehaviour
             nextSave=Time.unscaledTime+15; RequestSave();
         }
         if(DeviceSettings.Open || (Hidden && (mode==Mode.Walk || mode==Mode.Drive))) { Release();return; }
-        var screen=Touchscreen.current;
+        RouteUI();
         var state=new GamepadState();
-
+        float tilt=0;
         bool pointing=false;
         Vector2 pos=pointer;
-        if(screen!=null && unit>0 && (Application.isFocused || Application.isBatchMode))
+        if(Touchscreen.current!=null && unit>0 && (Application.isFocused || Application.isBatchMode))
         {
-            var touches=screen.touches;
-            for(int j=0;j<touches.Count && j<fingers.Length;j++)
+            // EnhancedTouch presents a begin even if move and end arrived in
+            // the same frame. Retire old owners before assigning new fingers.
+            var touches=TouchHistory.activeTouches;
+            int active=0;
+            for(int i=0;i<touches.Count;i++)
             {
-                var t=touches[j];
+                var t=touches[i];
+                int slot=t.finger.index;
+                if(slot>=fingers.Length || t.screen!=Touchscreen.current) continue;
+                if(!t.inProgress)
+                {
+                    if(fingers[slot].id==t.touchId && fingers[slot].role==CursorFinger)
+                        pos=t.screenPosition;
+                    continue;
+                }
+                if(fingers[slot].id==t.touchId && !t.began) active|=1<<slot;
+            }
+            for(int i=0;i<fingers.Length;i++) if((active & (1<<i))==0) fingers[i]=default;
+            for(int i=0;i<touches.Count;i++)
+            {
+                var t=touches[i];
+                int j=t.finger.index;
+                if(!t.inProgress || j>=fingers.Length || t.screen!=Touchscreen.current) continue;
                 ref var f=ref fingers[j];
-                if(!t.press.isPressed)
+                var p=t.screenPosition;
+                if(t.began)
                 {
-                    f=default;continue;
-                }
-                int id=t.touchId.ReadValue();
-                var p=t.position.ReadValue();
-                if(f.id!=id)
-                {
-                    if(t.phase.ReadValue()!=TouchPhase.Began) continue;
                     int role=Begin(p);
-                    f=new Finger{id=id,role=role,last=p,offset=role>=0 && role<art.Length?Center(role)-p:Vector2.zero};
-                    if(!editing && role==CursorFinger) pos=p;
+                    f=new Finger{id=t.touchId,role=role,last=p,offset=role>=0 && role<art.Length?Center(role)-p:Vector2.zero};
+                    if(!editing && role==CursorFinger && mouseDown) MouseEvent(pos,false);
                 }
+                else if(f.id!=t.touchId) continue;
                 int r=f.role;
                 if(editing)
                 {
@@ -651,9 +706,10 @@ public sealed class WorldTouchPad : MonoBehaviour
                 }
                 else if(r==TiltLeft || r==TiltRight)
                 {
-                    var tilt=new Vector2(r==TiltLeft?-1:1,0);
-                    if(Filling) state.rightStick=tilt;
-                    else state.leftStick=tilt;
+                    if(mode!=Mode.Work || !Tilting) continue;
+                    float direction=r==TiltLeft?-1:1;
+                    if(Filling) state.rightStick=new Vector2(direction,0);
+                    else tilt+=direction;
                 }
                 else if(r==Punch) state.rightTrigger=1;
                 else if(r==Look)
@@ -677,7 +733,7 @@ public sealed class WorldTouchPad : MonoBehaviour
                     if(p.y>Center(r).y) state.rightTrigger=1;
                     else state.leftTrigger=1;
                 }
-                else if(r==Pause || r==Back) state=state.WithButton(r==Pause?GamepadButton.Start:GamepadButton.East);
+                else if(r==Pause) state=state.WithButton(GamepadButton.Start);
 
                 else if(r>=0 && r<bindings.Length && Visible(r))
                 {
@@ -688,6 +744,7 @@ public sealed class WorldTouchPad : MonoBehaviour
         }
         if(editing) { state=default;pointing=false; }
         ScheduleOne.GameInput.DeviceView=mode==Mode.Walk && !editing && (toggledView || (DeviceSettings.HoldView && Has(Inspect)));
+        SetTilt(Mathf.Clamp(tilt,-1,1));
         SendEscape(!editing && Has(EscapeKey));
         Send(state);
         MouseEvent(pos,pointing);
@@ -707,6 +764,7 @@ public sealed class WorldTouchPad : MonoBehaviour
         ScheduleOne.GameInput.DeviceView=false;
         ScheduleOne.GameInput.DeviceNumber=0;
         System.Array.Clear(fingers,0,fingers.Length);
+        SetTilt(0);
         SendEscape(false);
         Send(default);
         MouseEvent(pointer,false);
@@ -717,7 +775,9 @@ public sealed class WorldTouchPad : MonoBehaviour
     void OnDestroy()
     {
         SceneManager.activeSceneChanged-=SceneChanged;
+        SetTilt(0);
         ScheduleOne.GameInput.DevicePointerDown=false;
+        TouchSupport.Disable();
         Input.simulateMouseWithTouches=oldMouse;
         if(!quitting && Application.isPlaying)
         {

@@ -25,7 +25,9 @@ Shader "Device/Avatar"
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" }
         Pass
         {
-            Tags { "LightMode"="UniversalForward" }
+            // The menu uses URP deferred, while the world uses forward.
+            // This layered shader has no GBuffer pass.
+            Tags { "LightMode"="UniversalForwardOnly" }
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
