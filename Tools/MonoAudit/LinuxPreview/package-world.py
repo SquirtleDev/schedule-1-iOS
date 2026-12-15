@@ -52,7 +52,7 @@ for shader in ['Custom/ScheduleOneSky','Custom/DeviceClouds','Custom/DeviceOcean
                       r' in [^\n]+\n\s+metal \(total internal programs: [1-9]',log),
             'Missing compiled Metal programs for '+shader)
 info=plistlib.loads((root/'Info.plist').read_bytes())
-require(info['CFBundleVersion']=='9' and info['CFBundleShortVersionString']=='0.4.7.6' and info.get('UIFileSharingEnabled') and info.get('LSSupportsOpeningDocumentsInPlace'),'Check build number and Documents access')
+require(info['CFBundleVersion']=='10' and info['CFBundleShortVersionString']=='0.4.7.7' and info.get('UIFileSharingEnabled') and info.get('LSSupportsOpeningDocumentsInPlace'),'Check build number and Documents access')
 require(info.get('CADisableMinimumFrameDurationOnPhone'), 'Missing high refresh support')
 catalog, = root.rglob('*.appiconset/Contents.json')
 images=json.loads(catalog.read_text())['images']

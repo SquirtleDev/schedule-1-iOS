@@ -19,6 +19,7 @@ public sealed class DeviceDashboard : MonoBehaviour
     float pad=-1,phone=-1;
     System.Threading.Tasks.Task<string> sizes;
     static readonly string[][] notes={
+        new[]{"Menu","Updated character rendering and darkened the changelog. Overlays wait for the RV.","Touch","Quick taps use a single cursor.","Tilt","Hold an item with one finger and tilt with another."},
         new[]{"Escape","Tap X near Pause to go back or leave an interaction.","Haptics","Engine pulses respond to speed and throttle. Running adds light footsteps.","Menu character","Restore the body when the menu rig is hidden."},
         new[]{"Display","Full resolution by default, thermal scaling and adjustable view distance.","Controls","Separate crouch and jump, a larger layout editor and contextual Use.","Driving","Launch and impact feedback on supported controllers.","Menu","Battery, storage, release history and update indicator.","Rendering","Repaired shop and property sign materials."},
         new[]{"Touch","Hotbar taps, split stacks, pause, hold or toggle view.","Display","Screen fit and 15–120 FPS targets.","Characters","Player animation and equipment fixes.","Loading","Scene cleanup and session diagnostics."},
@@ -61,12 +62,12 @@ public sealed class DeviceDashboard : MonoBehaviour
     IEnumerator Verify()
     {
         var path=Path.Combine(Application.temporaryCachePath,"menu-"+Guid.NewGuid()+".json");
-        foreach(string value in new[]{"0.4.7.7",Application.version,"0.4.7.5",null})
+        foreach(string value in new[]{"0.4.7.8",Application.version,"0.4.7.5",null})
         {
             if(value!=null) File.WriteAllText(path,JsonUtility.ToJson(new Manifest{version=value}));
             else File.Delete(path);
             yield return Fetch(new Uri(path).AbsoluteUri);
-            if(update!=(value=="0.4.7.7"?"Update v0.4.7.7 available":null))
+            if(update!=(value=="0.4.7.8"?"Update v0.4.7.8 available":null))
                 throw new Exception("Update pill mismatch "+value+" local "+Application.version);
             Debug.Log("VERSION "+(value??"offline")+" local "+Application.version+" "+(update??"hidden"));
         }

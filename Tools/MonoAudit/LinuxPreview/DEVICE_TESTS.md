@@ -1,4 +1,4 @@
-# iPhone v0.4.7.6, build 9
+# iPhone v0.4.7.7, build 10
 
 ## Playing in landscape
 

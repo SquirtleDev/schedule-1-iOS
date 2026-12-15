@@ -1,4 +1,4 @@
-"""Apply the 0.4.7.6 overlay to a closed, previously staged private project."""
+"""Apply the 0.4.7.7 overlay to a closed, previously staged private project."""
 import re
 import sys
 from pathlib import Path
@@ -24,7 +24,7 @@ for name,key in dict(Header8='ee3dac1a',Controls8='0888f326',Guide8='eeef96ea',H
         source,=artwork.glob('*-'+key+'-*.png')
     write(assets/'Resources/DeviceUI'/(name+'.bytes'),source.read_bytes())
 settings=root/'ProjectSettings/ProjectSettings.asset'
-write(settings,re.sub(rb'(?m)^  bundleVersion: .*',b'  bundleVersion: 0.4.7.6',settings.read_bytes()))
+write(settings,re.sub(rb'(?m)^  bundleVersion: .*',b'  bundleVersion: 0.4.7.7',settings.read_bytes()))
 guid=b'91479e461e67485fbd868b098f36ed46'
 write(assets/'DeviceTarget.shader.meta',b'fileFormatVersion: 2\nguid: '+guid+b'\n')
 marker=assets/'Material/pot target mat.mat'
