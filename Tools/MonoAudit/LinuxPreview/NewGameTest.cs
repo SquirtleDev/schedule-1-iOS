@@ -149,6 +149,7 @@ public static class NewGameTest
            !File.Exists("/root/.config/unity3d/TVGS/.isolated") ||
            Directory.Exists("/root/.config/unity3d/TVGS/Schedule I/Saves") != Resume)
             throw new InvalidOperationException("Needs a fresh test mount");
+        DeviceMasks.Restore();
         EditorSceneManager.OpenScene("Assets/Scenes/Menu.unity");
         // Software rendering duplicates the world in host RAM. This affects only
         // the isolated Linux test player. Priority RV and bungalow maps opt out.
@@ -572,6 +573,7 @@ public static class NewGameTest
             if(now-started>1800 || (scene=="Menu" && now-started>60 && step<4)){Finish(3);return;}
             if(now<next || scene!="Menu")return;
             next=now+2;
+            if(step==0 && !DeviceDashboard.Verified) return;
             if(step==0){DeviceSettings.CheckDisplay();CheckRig();InspectScene();if(!Resume) ScreenCheck("Home");}
             if (Resume && step < 4)
             {

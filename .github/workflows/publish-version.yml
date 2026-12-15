@@ -1,0 +1,40 @@
+name: Publish successful iPhone version
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
+permissions:
+  contents: write
+concurrency: publish-ios-version
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=heyskylo/schedule-1-ios-build
+          tag=$(gh api "repos/$repo/actions/workflows/ipa.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0] | "ipa-\(.id)-\(.run_attempt)"')
+          # Releases before build 8 had no manifest.
+          assets=$(gh api "repos/$repo/releases/tags/$tag" --jq '.assets[].name')
+          grep -Fxq version.json <<< "$assets" || exit 0
+          gh release download "$tag" -R "$repo" -p version.json -D "$RUNNER_TEMP"
+          python3 - <<'PY'
+          import json, os, pathlib, re
+          def version(path):
+              raw = json.loads(path.read_text())["version"]
+              assert re.fullmatch(r"[0-9]{1,6}(\.[0-9]{1,6}){3}", raw)
+              return tuple(map(int, raw.split(".")))
+          target = pathlib.Path("version.json")
+          new = version(pathlib.Path(os.environ["RUNNER_TEMP"]) / target)
+          if new > version(target):
+              target.write_text(json.dumps({"version": ".".join(map(str,new))}) + "\n")
+          PY
+          git diff --quiet -- version.json && exit 0
+          git config user.name github-actions[bot]
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Publish iPhone version from $tag" -- version.json
+          git push origin HEAD:main

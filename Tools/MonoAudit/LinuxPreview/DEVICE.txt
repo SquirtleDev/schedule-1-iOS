@@ -13,11 +13,15 @@ Open the translucent gear from Home or Pause. Device settings include the FPS co
 
 The screen fit choices are full screen, safe area, 16:9 and 18:9. The camera viewport changes independently of render scale. The overlay controls stay inside the safe area. Lower render scale for less GPU work. Target FPS ranges from 15 to 120. The display, device power settings, temperature and workload can limit the actual rate.
 
-Pressed controls highlight green. Swipe open space to turn. Push the stick fully to sprint. Tap a hotbar slot to send its number key, including while moving. Tap an equipped slot again to put the item away. Use the hand for nearby interaction or primary action. The fist uses the game's primary action, so empty your hands to punch. The eye toggles the external character camera. Change it to Hold in device settings for a momentary view. Tap jump or hold it to crouch. In a vehicle use the pedal ends for forward and reverse.
+Pressed controls highlight green. Swipe open space to turn. Push the stick fully to sprint. Tap a hotbar slot to send its number key, including while moving. Tap an equipped slot again to put the item away. The hand appears over a valid interaction. The primary action uses the equipped item. Empty your hands to punch. The backpack opens the character inventory. Tap Drop twice within two seconds to discard the equipped stack. Discarded items cannot be picked back up. The eye toggles the external character camera. Change it to Hold in device settings for a momentary view. Jump and crouch have separate buttons. In a vehicle use the pedal ends for forward and reverse.
 
 Use the pause bars at the top right. Tap X to leave settings or a handover. Use a finger directly on inventories and task screens. While dragging a stack, use a second finger on the minus or plus button to adjust the amount before dropping it. When pouring, drag with one finger and use the tilt buttons with another. Use Fill at a tap.
 
-Pause and tap Edit to move buttons, resize them or adjust opacity. Choose On foot or Driving to edit each layout. Done saves the layout. Reset restores the defaults. Build 7 starts a separate layout to accommodate the fist and reference button sizes. The previous saved layout remains stored.
+Pause and tap Edit to move buttons, resize them or adjust opacity. Choose On foot or Driving to edit each layout. Done saves the layout. Reset restores the defaults. Build 8 starts a separate layout for the new controls. The previous saved layout remains stored.
+
+Texture quality and render scale start at 100%. Dynamic resolution is optional.
+It reduces the framebuffer size as the phone heats up and restores it when cool.
+The Home screen checks for a newer version. Offline play remains available.
 
 Use Save after the scene has finished loading. Wait for save completion
 before leaving. The tutorial writes to TutorialProgress inside the slot.

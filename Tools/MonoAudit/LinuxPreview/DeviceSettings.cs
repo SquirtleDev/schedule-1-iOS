@@ -31,12 +31,17 @@ public sealed class DeviceSettings : MonoBehaviour
 #endif
         HideWithController=PlayerPrefs.GetInt(Key+"hide")==1;
         HoldView=PlayerPrefs.GetInt(Key+"hold")==1;
-        scaleIndex=Mathf.Clamp(PlayerPrefs.GetInt(Key+"scale",3),0,4);
+        scaleIndex=Mathf.Clamp(PlayerPrefs.GetInt(Key+"scale8",4),0,4);
         aspect=Mathf.Clamp(PlayerPrefs.GetInt("ResolutionIndex",0),0,3);
         cap=Mathf.Clamp(PlayerPrefs.GetInt("TargetFPS",60),15,120);
         PlayerPrefs.SetInt("ResolutionIndex",aspect);
         PlayerPrefs.SetInt("TargetFPS",cap);
-        QualitySettings.streamingMipmapsMemoryBudget=256;
+        dynamicScale=PlayerPrefs.GetInt(Key+"thermal")==1;
+        Haptics=PlayerPrefs.GetInt(Key+"vibrate",1)==1;
+        Triggers=PlayerPrefs.GetInt(Key+"triggers",1)==1;
+        mip=Mathf.Clamp(PlayerPrefs.GetInt(Key+"mip"),0,3);
+        distance=Mathf.Clamp(PlayerPrefs.GetInt(Key+"distance",100),10,100);
+        QualitySettings.streamingMipmapsMemoryBudget=Mathf.Clamp(SystemInfo.systemMemorySize*.24f,512,2048);
         Apply();
         Application.lowMemory+=LowMemory;
         UnityEngine.SceneManagement.SceneManager.activeSceneChanged+=Scene;
@@ -84,15 +89,20 @@ public sealed class DeviceSettings : MonoBehaviour
         PlayerPrefs.SetInt(Key+"interval",index);
         PlayerPrefs.SetInt(Key+"hide",HideWithController?1:0);
         PlayerPrefs.SetInt(Key+"hold",HoldView?1:0);
-        PlayerPrefs.SetInt(Key+"scale",scaleIndex);
-        PlayerPrefs.Save();
+        PlayerPrefs.SetInt(Key+"scale8",scaleIndex);
+        PlayerPrefs.SetInt(Key+"thermal",dynamicScale?1:0);
+        PlayerPrefs.SetInt(Key+"vibrate",Haptics?1:0);
+        PlayerPrefs.SetInt(Key+"triggers",Triggers?1:0);
+        PlayerPrefs.SetInt(Key+"mip",mip);
+        PlayerPrefs.SetInt(Key+"distance",distance);
+        if(GUIUtility.hotControl==0) PlayerPrefs.Save();
         Interval=minutes[index]*60;
         summary="";
     }
     void Update()
     {
         Refresh();
-        if(!Gear) Open=false;
+        if(!Gear && Open) {Open=false;PlayerPrefs.Save();}
         if(!fps && !stats) return;
         ++frames;
         float t=Time.unscaledTime;
@@ -111,12 +121,38 @@ public sealed class DeviceSettings : MonoBehaviour
     static readonly float[] scales={.5f,.65f,.75f,.85f,1f};
     static readonly string[] quality={"50%","65%","75%","85%","100%"};
     static readonly string[] formats={"Full screen","Safe area","16:9","18:9"};
-    static int scaleIndex,aspect,cap;
+    static readonly float[] thermalFactors={1f,.9f,.75f,.6f};
+    static int scaleIndex,aspect,cap,mip,distance=100,thermal;
+    static bool dynamicScale;
+    public static bool Triggers,Haptics;
+    public static float Distance=>distance*.01f;
+    Camera worldCamera;
+    float originalFar;
+    static void Render()
+    {
+        var pipeline=UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+#if UNITY_IOS && !UNITY_EDITOR
+        if(pipeline && pipeline.renderScale!=1) pipeline.renderScale=1;
+        if(QualitySettings.globalTextureMipmapLimit!=mip) QualitySettings.globalTextureMipmapLimit=mip;
+        float scale=scales[scaleIndex]*(dynamicScale?thermalFactors[thermal]:1);
+        int x=Mathf.RoundToInt(DeviceFeedback.Pixels(true)*scale);
+        int y=Mathf.RoundToInt(DeviceFeedback.Pixels(false)*scale);
+        if(x>0 && y>0 && (x!=requestedX || y!=requestedY))
+        {
+            requestedX=x;requestedY=y;
+            Screen.SetResolution(x,y,true);
+        }
+#else
+        if(pipeline && !Mathf.Approximately(pipeline.renderScale,scales[scaleIndex])) pipeline.renderScale=scales[scaleIndex];
+#endif
+    }
+#if UNITY_IOS && !UNITY_EDITOR
+    static int requestedX,requestedY;
+#endif
     float refresh;
     static bool discover=true;
     ScheduleOne.DevUtilities.Settings settings;
-    Texture background;
-    Color backdrop;
+
     static Rect Area(int i)
     {
         var full=new Rect(0,0,Screen.width,Screen.height);
@@ -150,8 +186,7 @@ public sealed class DeviceSettings : MonoBehaviour
         Safe=aspect==0 && notch.width>0?notch:viewport;
         QualitySettings.vSyncCount=0;
         Application.targetFrameRate=cap;
-        var pipeline=UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
-        if(pipeline) pipeline.renderScale=scales[scaleIndex];
+        Render();
     }
 #if UNITY_EDITOR
     public static void CheckDisplay()
@@ -178,9 +213,9 @@ public sealed class DeviceSettings : MonoBehaviour
 #endif
     static void LowMemory()
     {
-        QualitySettings.streamingMipmapsMemoryBudget=128;
+
         if(cleanup==null || cleanup.isDone) cleanup=Resources.UnloadUnusedAssets();
-        Debug.LogWarning("iOS low memory. Reduced mip budget to 128 MB.");
+        Debug.LogWarning("iOS low memory. Releasing unused assets.");
     }
     static AsyncOperation cleanup;
     static string lastScene;
@@ -191,7 +226,7 @@ public sealed class DeviceSettings : MonoBehaviour
         lastScene=next.name;
         Debug.Log("Scene "+previous+" to "+next.name+" Unity allocated MB "+(Profiler.GetTotalAllocatedMemoryLong()>>20)+" reserved MB "+(Profiler.GetTotalReservedMemoryLong()>>20));
         discover=true;
-        Shader.SetGlobalFloat("_DeviceMenuFill",next.name=="Menu"?.42f:0f);
+        Shader.SetGlobalFloat("_DeviceMenuFill",next.name=="Menu"?.86f:0f);
         if(previous=="Tutorial" && (next.name=="Menu" || next.name=="Main") && (cleanup==null || cleanup.isDone))
             cleanup=Resources.UnloadUnusedAssets();
     }
@@ -225,7 +260,7 @@ public sealed class DeviceSettings : MonoBehaviour
         {
             discover=false;
             lastScene=UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
-            Shader.SetGlobalFloat("_DeviceMenuFill",lastScene=="Menu"?.42f:0f);
+            Shader.SetGlobalFloat("_DeviceMenuFill",lastScene=="Menu"?.86f:0f);
             foreach(var fpsSlider in FindObjectsOfType<ScheduleOne.UI.Settings.TargetFPSSlider>(true))
             {
                 var slider=fpsSlider.GetComponentInChildren<Slider>(true);
@@ -236,16 +271,16 @@ public sealed class DeviceSettings : MonoBehaviour
             if(!pause) pause=FindObjectOfType<ScheduleOne.UI.PauseMenu>(true);
             if(!native) native=FindObjectOfType<ScheduleOne.UI.MainMenu.SettingsScreen>(true);
             if(!deal) deal=FindObjectOfType<ScheduleOne.UI.Handover.HandoverScreen>(true);
-            if(native && !background)
-            {
-                foreach(var img in native.GetComponentsInChildren<Image>(true))
-                    if(img.name=="Background" && img.sprite && img.sprite.texture && img.rectTransform.rect.width>400)
-                    {background=img.sprite.texture;backdrop=img.color;break;}
-            }
             if(!settings) settings=FindObjectOfType<ScheduleOne.DevUtilities.Settings>();
         }
-        var pipeline=UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
-        if(pipeline && !Mathf.Approximately(pipeline.renderScale,scales[scaleIndex])) pipeline.renderScale=scales[scaleIndex];
+        thermal=DeviceFeedback.Thermal;
+        Render();
+        var cam=Camera.main;
+        if(cam && !cam.targetTexture && (lastScene=="Main" || lastScene=="Tutorial"))
+        {
+            if(cam!=worldCamera){worldCamera=cam;originalFar=cam.farClipPlane;}
+            cam.farClipPlane=Mathf.Max(cam.nearClipPlane+1,originalFar*Distance);
+        }
         if(settings)
         {
             int target=Mathf.Clamp(settings.DisplaySettings.TargetFPS,15,120);
@@ -262,7 +297,7 @@ public sealed class DeviceSettings : MonoBehaviour
     public static bool Captures(Vector2 pos)
     {
         pos.y=Screen.height-pos.y;
-        return Open || (Gear && GearRect.Contains(pos)) || ((NativeOpen || DealOpen) && CloseRect.Contains(pos));
+        return Open || DeviceDashboard.Captures(new Vector2(pos.x,Screen.height-pos.y)) || (Gear && GearRect.Contains(pos)) || ((NativeOpen || DealOpen) && CloseRect.Contains(pos));
     }
     GUIStyle button,label;
     void Display(int fpsTarget,int ratio)
@@ -279,76 +314,124 @@ public sealed class DeviceSettings : MonoBehaviour
         PlayerPrefs.SetInt("ResolutionIndex",aspect);
         Apply();Store();
     }
-    static readonly Color green=new Color(.49f,.87f,.39f);
-    int Options(string name,string[] choices,int current,int y)
+    static void Box(Rect r,float shade,float radius=0)=>DeviceDashboard.Box(r,shade,radius);
+    bool KeyButton(Rect r,string value,bool selected=false)
     {
-        GUI.color=Color.white;
-        GUI.Label(new Rect(-315,y,192,39),name,label);
-        float w=426f/choices.Length;
+        Box(r,selected?.87f:.44f,7);
+        button.normal.textColor=selected?Color.black:Color.white;
+        GUI.Label(r,value,button);
+        return GUI.Button(r,GUIContent.none,GUIStyle.none);
+    }
+    void Title(string value,int row)=>GUI.Label(new Rect(34,row*58,335,58),value,label);
+    void Toggle(string name,int row,ref bool value)
+    {
+        Title(name,row);
+        float y=row*58;
+        Box(new Rect(371,y+13,32,32),.58f,16);
+        Box(new Rect(375,y+17,24,24),value?.96f:.2f,12);
+        GUI.Label(new Rect(420,y,150,58),value?"On":"Off",label);
+        if(GUI.Button(new Rect(366,y,423,58),GUIContent.none,GUIStyle.none)) value=!value;
+    }
+    int Options(string name,int row,string[] choices,int current)
+    {
+        Title(name,row);
         for(int i=0;i<choices.Length;i++)
-        {
-            GUI.color=i==current?green:Color.white;
-            if(GUI.Button(new Rect(-117+w*i,y,w-4,38),choices[i],button)) current=i;
-        }
-        GUI.color=Color.white;
+            if(KeyButton(new Rect(369+108*i,row*58+8,101,42),choices[i],i==current)) current=i;
         return current;
+    }
+    int SliderRow(string title,int row,int value,int min,int max,string suffix)
+    {
+        Title(title,row);
+        float y=row*58;
+        if(row==0)
+        {
+            if(KeyButton(new Rect(369,y+8,52,42),"−")) value--;
+            if(KeyButton(new Rect(622,y+8,52,42),"+")) value++;
+        }
+        var r=new Rect(row==0?444:369,y,row==0?155:305,58);
+        int id=GUIUtility.GetControlID(FocusType.Passive);
+        var e=Event.current;
+        if(e.type==EventType.MouseDown && r.Contains(e.mousePosition)) GUIUtility.hotControl=id;
+        if(GUIUtility.hotControl==id && e.isMouse)
+        {
+            value=Mathf.RoundToInt(Mathf.Lerp(min,max,Mathf.InverseLerp(r.x,r.xMax,e.mousePosition.x)));
+            if(e.type==EventType.MouseUp) GUIUtility.hotControl=0;
+            e.Use();
+        }
+        float w=r.width*Mathf.InverseLerp(min,max,value);
+        Box(new Rect(r.x,y+24,r.width,10),.15f,5);
+        Box(new Rect(r.x,y+24,w,10),.5f,5);
+        Box(new Rect(r.x+w-6,y+13,12,32),.96f,4);
+        GUI.Label(new Rect(701,y,144,58),suffix,label);
+        return Mathf.Clamp(value,min,max);
     }
     void OnGUI()
     {
         if(!Gear && !NativeOpen && !DealOpen && summary.Length==0) return;
         if(button==null)
         {
-            button=new GUIStyle(GUI.skin.button){fontStyle=FontStyle.Bold};
-            label=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,fontStyle=FontStyle.Bold};
+            button=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,padding=new RectOffset(),fontSize=19};
+            label=new GUIStyle(button){alignment=TextAnchor.MiddleLeft,fontSize=22};
         }
         var matrix=GUI.matrix; var color=GUI.color;
         if(NativeOpen || DealOpen)
         {
             button.fontSize=Mathf.RoundToInt(Screen.height*.052f);
-            if(GUI.Button(CloseRect,"X",button))
-            {
-                if(DealOpen) deal.Close();
-                else native.Close();
-            }
+            if(KeyButton(CloseRect,"X")) {if(DealOpen) deal.Close();else native.Close();}
         }
         if(Gear && !Open)
         {
             GUI.color=new Color(1,1,1,.54f);
             if(GUI.Button(GearRect,GUIContent.none,GUIStyle.none)) Open=true;
-            GUI.DrawTexture(GearRect,gear,ScaleMode.ScaleToFit,true);
+            var icon=GearRect;
+            icon.size*=.58f;icon.center=GearRect.center;
+            GUI.DrawTexture(icon,gear,ScaleMode.ScaleToFit,true);
             GUI.color=Color.white;
         }
-        float scale=Mathf.Min(Screen.height/540f,Screen.safeArea.width/690f);
-        GUI.matrix=Matrix4x4.TRS(new Vector3(Screen.safeArea.center.x,0),Quaternion.identity,Vector3.one*scale);
-        label.fontSize=14;
-        if(summary.Length>0 && !Open) GUI.Label(new Rect(-245,Gear?62:4,490,24),summary,label);
+        button.normal.textColor=Color.white;
+        button.fontSize=Mathf.RoundToInt(Screen.height*.026f);
+        if(summary.Length>0 && !Open) GUI.Label(new Rect(0,Gear?GearRect.yMax:3,Screen.width,Screen.height*.04f),summary,button);
         if(Gear && Open)
         {
-            GUI.color=new Color(.035f,.04f,.04f,.98f);
-            GUI.DrawTexture(new Rect(-335,20,670,500),Texture2D.whiteTexture);
-            if(background){GUI.color=backdrop;GUI.DrawTexture(new Rect(-335,20,670,500),background);}
-            GUI.color=green;label.fontSize=25;
-            GUI.Label(new Rect(-265,29,530,43),"DEVICE SETTINGS",label);
-            GUI.DrawTexture(new Rect(-307,76,613,2),Texture2D.whiteTexture);
-            GUI.color=Color.white;button.fontSize=17;label.fontSize=16;
-            if(GUI.Button(new Rect(275,28,44,41),"X",button)) Open=false;
-            if(GUI.Button(new Rect(-307,90,298,40),fps?"FPS counter   ON":"FPS counter   OFF",button)){fps=!fps;Store();}
-            if(GUI.Button(new Rect(4,90,302,40),stats?"Frame time & memory   ON":"Frame time & memory   OFF",button)){stats=!stats;Store();}
-            int a=Options("Autosave",intervals,index,141);
-            int b=Options("Render scale",quality,scaleIndex,190);
-            int c=Options("Screen fit",formats,aspect,239);
-            if(a!=index || b!=scaleIndex || c!=aspect){index=a;scaleIndex=b;Display(cap,c);}
-            GUI.Label(new Rect(-315,285,195,40),"Target FPS   "+cap,label);
-            if(GUI.Button(new Rect(-117,288,42,38),"-",button)) Display(cap-1,aspect);
-            if(GUI.Button(new Rect(264,288,42,38),"+",button)) Display(cap+1,aspect);
-            int target=Mathf.RoundToInt(GUI.HorizontalSlider(new Rect(-61,300,310,25),cap,15,120));
-            if(target!=cap) Display(target,aspect);
-            if(GUI.Button(new Rect(-307,341,613,40),HideWithController?"Connected controller     Hide touch controls":"Connected controller     Keep touch controls",button))
-            {HideWithController=!HideWithController;Store();}
-            if(GUI.Button(new Rect(-307,391,613,40),HoldView?"Eye button     Hold to view character":"Eye button     Toggle character view",button))
-            {HoldView=!HoldView;Store();}
-            label.fontSize=13;
-            GUI.Label(new Rect(-307,448,613,35),failed?"Session log unavailable":"Session.log in Documents resets on launch",label);
+            var a=Screen.safeArea;
+            float scale=Mathf.Min(a.height/1040,a.width/960);
+            GUI.matrix=Matrix4x4.TRS(new Vector3(a.center.x,Screen.height-a.center.y),Quaternion.identity,Vector3.one*scale);
+            Box(new Rect(-462,-488,924,976),.055f);
+            Box(new Rect(-438,-406,876,862),.18f);
+            button.fontSize=28;
+            GUI.Label(new Rect(-200,-486,400,80),"Settings",button);
+            if(KeyButton(new Rect(383,-476,60,56),"×")) {Open=false;PlayerPrefs.Save();}
+            button.fontSize=19;
+            GUI.BeginGroup(new Rect(-438,-406,876,862));
+            int target=SliderRow("Target FPS",0,cap,15,120,cap.ToString());
+            int scaleChoice=SliderRow("Render scale",1,scaleIndex,0,4,quality[scaleIndex]);
+            var before=(dynamicScale,Triggers,Haptics,HideWithController,HoldView,fps,stats);
+            Toggle("Dynamic resolution",2,ref dynamicScale);
+            int range=SliderRow("Render distance",3,distance,10,100,distance+"%");
+            int detail=3-SliderRow("Texture quality",4,3-mip,0,3,(100f/(1<<mip))+"%");
+            int format=Options("Screen fit",5,formats,aspect);
+            Toggle("Adaptive triggers",6,ref Triggers);
+            Toggle("Haptics",7,ref Haptics);
+            Title("Connected controller",8);
+            Title("Eye button",9);
+            button.fontStyle=FontStyle.Italic;
+            if(KeyButton(new Rect(369,472,425,42),HideWithController?"Hide touch controls":"Keep touch controls")) HideWithController=!HideWithController;
+            if(KeyButton(new Rect(369,530,425,42),HoldView?"Hold to view character":"Toggle character view")) HoldView=!HoldView;
+            button.fontStyle=FontStyle.Normal;
+            int autosave=Options("Autosave",10,intervals,index);
+            Toggle("FPS counter",11,ref fps);
+            Toggle("Frame time & memory",12,ref stats);
+            button.normal.textColor=Color.gray;
+            GUI.Label(new Rect(0,778,876,48),failed?"Session log unavailable":"Session.log in Documents resets on launch",button);
+            GUI.EndGroup();
+            button.fontSize=15;
+            GUI.Label(new Rect(353,456,104,32),"v"+Application.version,button);
+            if(!before.Equals((dynamicScale,Triggers,Haptics,HideWithController,HoldView,fps,stats)) ||
+                target!=cap || format!=aspect || scaleChoice!=scaleIndex || range!=distance || detail!=mip || autosave!=index)
+            {
+                distance=range;scaleIndex=scaleChoice;mip=detail;index=autosave;
+                Display(target,format);
+            }
         }
         GUI.matrix=matrix;GUI.color=color;
     }

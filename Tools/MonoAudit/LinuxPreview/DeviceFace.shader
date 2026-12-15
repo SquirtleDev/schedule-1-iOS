@@ -69,6 +69,7 @@ Shader "Device/Face"
                 albedo=paint(albedo,SAMPLE_TEXTURE2D(_Layer_5_Texture,sampler_Layer_5_Texture,i.uv),_Layer_5_Color);
                 albedo=paint(albedo,SAMPLE_TEXTURE2D(_Layer_6_Texture,sampler_Layer_6_Texture,i.uv),_Layer_6_Color);
                 half3 n=normalize(i.n);
+                if (_DeviceMenuFill > 0) return half4(albedo.rgb * (_DeviceMenuFill + 0.23h * n.y),albedo.a);
                 half3 light=SampleSH(n)+diffuse(GetMainLight(TransformWorldToShadowCoord(i.world)),n);
                 #if defined(_ADDITIONAL_LIGHTS)
                 int count=GetAdditionalLightsCount();

@@ -1,4 +1,4 @@
-# iPhone build 7
+# iPhone v0.4.7.5, build 8
 
 ## Playing in landscape
 
@@ -6,11 +6,11 @@ Open the translucent gear from Home or Pause. Device settings include the FPS co
 
 The screen fit choices are full screen, safe area, 16:9 and 18:9. The camera viewport changes independently of render scale. The overlay controls stay inside the safe area. Lower render scale for less GPU work. Target FPS ranges from 15 to 120. The display, device power settings, temperature and workload can limit the actual rate.
 
-Pressed controls highlight green. Swipe open space to turn. Push the stick fully to sprint. Tap a hotbar slot to send its number key, including while moving. Tap an equipped slot again to put the item away. Use the hand for nearby interaction or primary action. The fist uses the game's primary action, so empty your hands to punch. The eye toggles the external character camera. Change it to Hold in device settings for a momentary view. Tap jump or hold it to crouch. In a vehicle use the pedal ends for forward and reverse.
+Pressed controls highlight green. Swipe open space to turn. Push the stick fully to sprint. Tap a hotbar slot to send its number key, including while moving. Tap an equipped slot again to put the item away. The hand appears over a valid interaction. The primary action uses the equipped item. Empty your hands to punch. The backpack opens the character inventory. Tap Drop twice within two seconds to discard the equipped stack. Discarded items cannot be picked back up. The eye toggles the external character camera. Change it to Hold in device settings for a momentary view. Jump and crouch have separate buttons. In a vehicle use the pedal ends for forward and reverse.
 
 Use the pause bars at the top right. Tap X to leave settings or a handover. Use a finger directly on inventories and task screens. While dragging a stack, use a second finger on the minus or plus button to adjust the amount before dropping it. When pouring, drag with one finger and use the tilt buttons with another. Use Fill at a tap.
 
-Pause and tap Edit to move buttons, resize them or adjust opacity. Choose On foot or Driving to edit each layout. Done saves the layout. Reset restores the defaults. Build 7 starts a separate layout to accommodate the fist and reference button sizes. The previous saved layout remains stored.
+Pause and tap Edit to move buttons, resize them or adjust opacity. Choose On foot or Driving to edit each layout. Done saves the layout. Reset restores the defaults. Build 8 starts a separate layout for the new controls. The previous saved layout remains stored.
 
 ## Staging after the offline export setup
 
@@ -23,7 +23,10 @@ bash patch-mobile.sh "$project"
 python3 stage-effects.py "$project" --agents-only
 python3 stage-device-fixes.py "$project"
 python3 stage-ember.py "$project"
+python3 stage-v8.py "$project" "$private_reference_directory"
 ```
+
+Keep the four supplied PNGs outside Git. The staging script accepts Controls8.png, Guide8.png, Hand8.png and Header8.png or their original attachment filenames.
 
 The save patch checks for a loaded slot and seeds its TutorialProgress directory from DefaultTutorialSave on first use. Later loads use that slot's checkpoint. The main slot retains its original world and tutorial transition flag. The device pointer intercepts the two game pointer getters during a touch drag and the queued release. Loading animations use unscaled time.
 
@@ -34,6 +37,13 @@ To exercise a real item transfer, run `PRIVATE_TUTORIAL=1 PRIVATE_RACK=1 bash ru
 Run `python3 check-tutorial-save.py "$firstRun" "$rackRun" --rack` to compare inventory, position, rotation and quest identity across the two saves.
 
 The agent-only step assumes the existing effects setup and DeviceAgent script metadata. The iOS export script uses ImageMagick to install the supplied S1 Logo Whiteout artwork in the exported asset catalog. The Xcode build needs this post-export step.
+
+## Build 8 verification
+
+- The menu test reads newer, equal and older versions through UnityWebRequest, then removes the fixture to exercise a failed request. The game contacts the public manifest only outside the batch test.
+- The display controls default to native scale, full texture detail and normal view distance. Thermal scaling is optional. Texture quality sets the global mip limit for eligible textures. UI textures without mipmaps retain their source resolution. Screen scale changes the entire iPhone framebuffer. Distance changes camera and forest visibility without altering quest, save or NPC state.
+- The status strip measures the Saves directory when entering Home. A dash means the device did not report a reading. The thermal description is an iOS state.
+- Check on hardware with a controller connected and disconnected. Confirm prompt changes, battery indicators, launch and impact pulses, landing feedback and the prologue light sequence. Inspect the menu avatar, smoking animation, watering marker, road signs and vehicle textures on Metal.
 
 ## Build 7 checks and limitations
 

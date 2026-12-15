@@ -32,6 +32,7 @@ public static class WorldIOSBuild
     [MenuItem("Private Preview/Export iOS world")]
     public static void Export()
     {
+        DeviceMasks.Restore();
         if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.iOS)
             throw new BuildFailedException("Select the iOS build target first.");
         var scenes = new[] {"Menu", "Main", "Tutorial"}
@@ -49,7 +50,7 @@ public static class WorldIOSBuild
             "Assets/DeviceEffects.cs",
             "Assets/WorldTouchPad.cs",
             "Assets/DeviceMenu.cs",
-            "Assets/DeviceSettings.cs","Assets/DeviceFace.shader","Assets/DeviceBeam.shader","Assets/Resources/DeviceUI/TouchReference.bytes",
+            "Assets/DeviceSettings.cs","Assets/DeviceFace.shader","Assets/DeviceBeam.shader","Assets/Resources/DeviceUI/Controls8.bytes","Assets/DeviceDashboard.cs","Assets/DeviceFeedback.cs","Assets/DeviceCoverage.shader","Assets/DeviceTarget.shader",
             "Assets/DeviceAvatar.shader",
             "Assets/DeviceLiquid.shader",
             "Assets/Plugins/TutorialStorage.dll",
@@ -77,8 +78,8 @@ public static class WorldIOSBuild
         if (!Path.IsPathRooted(output) || Directory.Exists(output) || File.Exists(output))
             throw new BuildFailedException("Use a new absolute path for PRIVATE_WORLD_XCODE");
         PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS,"com.monoaudit.privateworld");
-        PlayerSettings.bundleVersion = "0.4.7";
-        PlayerSettings.iOS.buildNumber = "7";
+        PlayerSettings.bundleVersion = "0.4.7.5";
+        PlayerSettings.iOS.buildNumber = "8";
         PlayerSettings.iOS.targetOSVersionString = "16.0";
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
         PlayerSettings.allowedAutorotateToLandscapeLeft = true;

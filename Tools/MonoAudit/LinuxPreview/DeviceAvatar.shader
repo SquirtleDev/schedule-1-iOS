@@ -76,6 +76,7 @@ Shader "Device/Avatar"
                 albedo=paint(albedo,SAMPLE_TEXTURE2D(_Layer_7_Texture,sampler_Layer_7_Texture,i.uv),_Layer_7_Color);
                 albedo=paint(albedo,SAMPLE_TEXTURE2D(_Layer_8_Texture,sampler_Layer_8_Texture,i.uv),_Layer_8_Color);
                 half3 n=normalize(i.n);
+                if (_DeviceMenuFill > 0) return half4(albedo * (_DeviceMenuFill + 0.23h * n.y),1);
                 half3 light=SampleSH(n)+diffuse(GetMainLight(TransformWorldToShadowCoord(i.world)),n);
                 #if defined(_ADDITIONAL_LIGHTS)
                 int count=GetAdditionalLightsCount();

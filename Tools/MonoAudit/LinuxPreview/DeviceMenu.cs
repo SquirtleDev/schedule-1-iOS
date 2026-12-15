@@ -27,6 +27,8 @@ public sealed class DeviceMenu : MonoBehaviour
         DontDestroyOnLoad(host);
         current=host.AddComponent<DeviceMenu>();
         host.AddComponent<DeviceSettings>();
+        host.AddComponent<DeviceDashboard>();
+        host.AddComponent<DeviceFeedback>();
     }
     public static RawImage Graphic(Transform parent,string name,Vector2 min,Vector2 max)
     {
@@ -73,6 +75,8 @@ public sealed class DeviceMenu : MonoBehaviour
     void Install()
     {
         rig=FindObjectOfType<ScheduleOne.UI.MainMenu.MainMenuRig>(true);
+        RenderSettings.fog=false;
+        Shader.SetGlobalFloat("_DeviceMenuFill",.86f);
         attempted=false;
         var bank=home.Find("Bank");
         var background=home.parent.Find("Background");
@@ -117,6 +121,7 @@ public sealed class DeviceMenu : MonoBehaviour
             Link(links,"Discord","https://discord.gg/J9GxnjEQN");
             Link(links,"Twitter","https://x.com/squirtledevs?s=11");
             Link(links,"Reddit","https://www.reddit.com/u/draykkpirates/s/GD2WtKJ5g2");
+            Link(links,"Trello","https://cash.app/$Squirtletugs");
         }
         foreach(var light in FindObjectsOfType<Light>())
             if(light.gameObject.scene==home.gameObject.scene) light.intensity*=light.color.g<.6f ? .42f : .91f;
@@ -126,12 +131,15 @@ public sealed class DeviceMenu : MonoBehaviour
         var node=parent.Find(name);
         if(!node) return;
         node.gameObject.SetActive(true);
+        foreach(var handler in node.GetComponents<MonoBehaviour>())
+            if(handler && handler.GetType().Assembly==typeof(ScheduleOne.GameInput).Assembly) handler.enabled=false;
         var button=node.GetComponent<Button>() ?? node.gameObject.AddComponent<Button>();
         button.onClick=new Button.ButtonClickedEvent();
         button.onClick.AddListener(()=>{GUIUtility.systemCopyBuffer=url;Application.OpenURL(url);});
         button.interactable=true;
         var image=node.GetComponent<Image>();
         if(image) image.raycastTarget=true;
+        if(name=="Trello") return;
         var icon=node.Find("Image").GetComponent<Image>();
         icon.color=Color.clear;
         var raw=Graphic(node,name.ToLowerInvariant(),new Vector2(.19f,.22f),new Vector2(.81f,.78f));

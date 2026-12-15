@@ -33,7 +33,7 @@ for folder,count in [('DefaultSave',40),('DefaultTutorialSave',31)]:
         json.loads(path.read_text(encoding='utf-8-sig'))
 cpp=root/'Il2CppOutputProject/Source/il2cppOutput'
 require(any(b"WorldForest_LateUpdate_m" in p.read_bytes() for p in cpp.glob("Assembly-CSharp*.cpp")), "Missing tree renderer")
-for symbol in (b"DeviceEffects_LateUpdate_m",b"DeviceAgent_TryBind_m",b"TutorialStart_Update_m"):
+for symbol in (b"DeviceDashboard_OnGUI_m",b"DeviceFeedback_Update_m",b"DeviceEffects_LateUpdate_m",b"DeviceAgent_TryBind_m",b"TutorialStart_Update_m"):
     require(any(symbol in p.read_bytes() for p in cpp.glob("Assembly-CSharp*.cpp")), "Missing runtime code "+symbol.decode())
 entry=(cpp/'ScheduleOne.Game.cpp').read_bytes()
 require(b'SteamManager_Awake_m' in entry, 'No game startup code')
@@ -45,14 +45,14 @@ for path in cpp.glob('ScheduleOne.Game*.cpp'):
 require(any(b'DeviceKeyboard_Open_m' in p.read_bytes() for p in cpp.glob('PrivateWorld.Keyboard*.cpp')),
         'Missing device keyboard implementation')
 log=(src/'editor.log').read_text(errors='replace')
-for shader in ['Custom/ScheduleOneSky','Custom/DeviceClouds','Custom/DeviceOcean','Custom/DevicePines','Custom/DeviceMist','Custom/DeviceParticles','Device/Avatar','Device/Face','Device/Beam','Device/Liquid']:
+for shader in ['Custom/ScheduleOneSky','Custom/DeviceClouds','Custom/DeviceOcean','Custom/DevicePines','Custom/DeviceMist','Custom/DeviceParticles','Device/Avatar','Device/Face','Device/Beam','Device/Liquid','Device/WateringTarget','Device/SoilCoverage']:
     require(f"Shader error in '{shader}'" not in log, 'Shader compilation failed for '+shader)
     require(f'Shader warning in \'{shader}\'' not in log, 'Check shader warnings for '+shader)
     require(re.search(r'Serialized binary data for shader '+re.escape(shader)+
                       r' in [^\n]+\n\s+metal \(total internal programs: [1-9]',log),
             'Missing compiled Metal programs for '+shader)
 info=plistlib.loads((root/'Info.plist').read_bytes())
-require(info['CFBundleVersion']=='7' and info.get('UIFileSharingEnabled') and info.get('LSSupportsOpeningDocumentsInPlace'),'Check build number and Documents access')
+require(info['CFBundleVersion']=='8' and info['CFBundleShortVersionString']=='0.4.7.5' and info.get('UIFileSharingEnabled') and info.get('LSSupportsOpeningDocumentsInPlace'),'Check build number and Documents access')
 require(info.get('CADisableMinimumFrameDurationOnPhone'), 'Missing high refresh support')
 catalog, = root.rglob('*.appiconset/Contents.json')
 images=json.loads(catalog.read_text())['images']
