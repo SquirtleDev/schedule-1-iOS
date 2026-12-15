@@ -1,4 +1,4 @@
-# iPhone v0.4.7.5, build 8
+# iPhone v0.4.7.6, build 9
 
 ## Playing in landscape
 
@@ -37,6 +37,13 @@ To exercise a real item transfer, run `PRIVATE_TUTORIAL=1 PRIVATE_RACK=1 bash ru
 Run `python3 check-tutorial-save.py "$firstRun" "$rackRun" --rack` to compare inventory, position, rotation and quest identity across the two saves.
 
 The agent-only step assumes the existing effects setup and DeviceAgent script metadata. The iOS export script uses ImageMagick to install the supplied S1 Logo Whiteout artwork in the exported asset catalog. The Xcode build needs this post-export step.
+
+## Build 9 changes
+
+- The touchscreen X sends Escape independently of the crouch and pause bindings. The Linux rack probe used X to close storage before selecting the hotbar and saving.
+- The menu restores the character body separately from the root and retries loading the preview when necessary.
+- Haptics respond to engine speed, throttle, braking, launch, impacts, sprinting, jump and landing. Use the Haptics and Adaptive triggers settings independently.
+- The new menu rendering and haptic effects still need an iPhone check.
 
 ## Build 8 verification
 

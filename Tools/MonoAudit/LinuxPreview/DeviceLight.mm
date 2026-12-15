@@ -34,16 +34,47 @@ extern "C" float DeviceBattery(int pad) {
     UIDevice.currentDevice.batteryMonitoringEnabled=YES;
     return UIDevice.currentDevice.batteryLevel;
 }
-static unsigned generation;
-extern "C" void DevicePulse(float amplitude,int triggers,int haptic) {
-    if (haptic) {
-        UIImpactFeedbackGenerator *tap=[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
-        [tap impactOccurredWithIntensity:amplitude];
-#if !__has_feature(objc_arc)
-        [tap release];
-#endif
+#import <CoreHaptics/CoreHaptics.h>
+#import <objc/runtime.h>
+
+// Tie the engine lifetime to its controller, including reconnects.
+static char engineKey;
+static bool ControllerTap(GCController *pad, float strength) {
+    if (!pad.haptics) return false;
+    CHHapticEngine *engine=objc_getAssociatedObject(pad,&engineKey);
+    if (!engine) {
+        engine=[pad.haptics createEngineWithLocality:GCHapticsLocalityDefault];
+        if (!engine) return false;
+        engine.autoShutdownEnabled=YES;
+        objc_setAssociatedObject(pad,&engineKey,engine,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (!triggers) return;
+    if (![engine startAndReturnError:nullptr]) return false;
+    CHHapticEventParameter *power=[[CHHapticEventParameter alloc]
+        initWithParameterID:CHHapticEventParameterIDHapticIntensity value:strength];
+    CHHapticEventParameter *edge=[[CHHapticEventParameter alloc]
+        initWithParameterID:CHHapticEventParameterIDHapticSharpness value:strength>.35f?.72f:.23f];
+    CHHapticEvent *event=[[CHHapticEvent alloc] initWithEventType:CHHapticEventTypeHapticTransient
+        parameters:@[power,edge] relativeTime:0];
+    CHHapticPattern *pattern=[[CHHapticPattern alloc] initWithEvents:@[event] parameters:@[] error:nullptr];
+    id<CHHapticPatternPlayer> player=pattern?[engine createPlayerWithPattern:pattern error:nullptr]:nil;
+    bool started=[player startAtTime:CHHapticTimeImmediate error:nullptr];
+#if !__has_feature(objc_arc)
+    [pattern release]; [event release]; [edge release]; [power release];
+#endif
+    return started;
+}
+static unsigned generation;
+extern "C" int DevicePulse(float amplitude,int triggers,int haptic) {
+    bool played=false;
+    if (haptic) {
+        static UIImpactFeedbackGenerator *soft=[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleSoft];
+        static UIImpactFeedbackGenerator *firm=[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
+        UIImpactFeedbackGenerator *tap=amplitude<.35f?soft:firm;
+        [tap impactOccurredWithIntensity:amplitude];
+        for (GCController *pad in GCController.controllers)
+            if (ControllerTap(pad,amplitude)) played=true;
+    }
+    if (!triggers) return played;
     unsigned token=++generation;
     for (GCController *pad in GCController.controllers) {
         if (![pad.extendedGamepad isKindOfClass:GCDualSenseGamepad.class]) continue;
@@ -57,4 +88,5 @@ extern "C" void DevicePulse(float amplitude,int triggers,int haptic) {
             [dual.rightTrigger setModeOff];
         });
     }
+    return played;
 }

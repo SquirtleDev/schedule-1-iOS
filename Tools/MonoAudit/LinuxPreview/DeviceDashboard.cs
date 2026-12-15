@@ -7,7 +7,7 @@ using UnityEngine.Networking;
 public sealed class DeviceDashboard : MonoBehaviour
 {
     const string Endpoint="https://raw.githubusercontent.com/SquirtleDev/schedule-1-iOS/main/version.json";
-    [Serializable] class Manifest { public string version; }
+    [Serializable] class Manifest { public string version=""; }
     string update;
     bool entered;
     int tab;
@@ -19,6 +19,7 @@ public sealed class DeviceDashboard : MonoBehaviour
     float pad=-1,phone=-1;
     System.Threading.Tasks.Task<string> sizes;
     static readonly string[][] notes={
+        new[]{"Escape","Tap X near Pause to go back or leave an interaction.","Haptics","Engine pulses respond to speed and throttle. Running adds light footsteps.","Menu character","Restore the body when the menu rig is hidden."},
         new[]{"Display","Full resolution by default, thermal scaling and adjustable view distance.","Controls","Separate crouch and jump, a larger layout editor and contextual Use.","Driving","Launch and impact feedback on supported controllers.","Menu","Battery, storage, release history and update indicator.","Rendering","Repaired shop and property sign materials."},
         new[]{"Touch","Hotbar taps, split stacks, pause, hold or toggle view.","Display","Screen fit and 15–120 FPS targets.","Characters","Player animation and equipment fixes.","Loading","Scene cleanup and session diagnostics."},
         new[]{"Prologue","Repaired RV dialogue progression.","Graphics","Restored full-size maps and corrected beam rendering.","Menu","Social links, autosave intervals and performance overlay."},
@@ -60,12 +61,12 @@ public sealed class DeviceDashboard : MonoBehaviour
     IEnumerator Verify()
     {
         var path=Path.Combine(Application.temporaryCachePath,"menu-"+Guid.NewGuid()+".json");
-        foreach(string value in new[]{"0.4.7.6",Application.version,"0.4.7.4",null})
+        foreach(string value in new[]{"0.4.7.7",Application.version,"0.4.7.5",null})
         {
             if(value!=null) File.WriteAllText(path,JsonUtility.ToJson(new Manifest{version=value}));
             else File.Delete(path);
             yield return Fetch(new Uri(path).AbsoluteUri);
-            if(update!=(value=="0.4.7.6"?"Update v0.4.7.6 available":null))
+            if(update!=(value=="0.4.7.7"?"Update v0.4.7.7 available":null))
                 throw new Exception("Update pill mismatch "+value+" local "+Application.version);
             Debug.Log("VERSION "+(value??"offline")+" local "+Application.version+" "+(update??"hidden"));
         }
@@ -160,7 +161,7 @@ public sealed class DeviceDashboard : MonoBehaviour
             if(GUI.Button(key,GUIContent.none,GUIStyle.none)){tab=i;scroll=Vector2.zero;}
             if(i==tab) Box(key,.88f,5);
             text.normal.textColor=i==tab?Color.black:Color.white;
-            GUI.Label(new Rect(key.x+6,key.y,82,36),"v0.4.7."+(5-i)+(i==tab?"  ›":""),text);
+            GUI.Label(new Rect(key.x+6,key.y,82,36),"v0.4.7."+(notes.Length-i)+(i==tab?"  ›":""),text);
         }
         text.normal.textColor=Color.white;
         var view=new Rect(116,119,190,h-145);
@@ -171,7 +172,7 @@ public sealed class DeviceDashboard : MonoBehaviour
         scroll.y=Mathf.Clamp(scroll.y,0,Mathf.Max(0,content-view.height));
         scroll=GUI.BeginScrollView(view,scroll,new Rect(0,0,182,content),GUIStyle.none,GUIStyle.none);
         text.fontSize=17;
-        GUI.Label(new Rect(6,0,162,28),"v0.4.7."+(5-tab),text);
+        GUI.Label(new Rect(6,0,162,28),"v0.4.7."+(notes.Length-tab),text);
         text.fontSize=12;
         GUI.Label(new Rect(6,29,170,23),tab==0?"Latest version":"Earlier version",text);
         for(int i=0;i<lines.Length;i+=2)

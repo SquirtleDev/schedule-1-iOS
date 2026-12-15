@@ -64,20 +64,61 @@ public sealed class DeviceMenu : MonoBehaviour
             Debug.Log("Menu preview loaded from "+Path.GetFileName(root));
             return true;
         }
-        catch(System.Exception error) when(error is IOException || error is System.ArgumentException)
+        catch(System.Exception error) when(error is IOException || error is System.ArgumentException || error is System.UnauthorizedAccessException)
         {
             Debug.LogWarning("Menu preview unavailable "+error.Message);
             return false;
         }
     }
     ScheduleOne.UI.MainMenu.MainMenuRig rig;
-    bool attempted;
+    bool previewReady;
+    float retryAfter;
+    readonly System.Collections.Generic.List<SkinnedMeshRenderer> previewMeshes=new System.Collections.Generic.List<SkinnedMeshRenderer>();
+    readonly MaterialPropertyBlock previewProperties=new MaterialPropertyBlock();
+    void RefreshPreview()
+    {
+        if(!Home || Time.unscaledTime<retryAfter) return;
+        if(!rig) rig=FindObjectOfType<ScheduleOne.UI.MainMenu.MainMenuRig>(true);
+        if(!rig || !rig.Avatar || !rig.Avatar.Appearance) return;
+        var avatar=rig.Avatar;
+        if(!previewReady)
+        {
+            // The menu can activate its root before loading the clothing registry.
+            var slot=LoadManager.LastPlayedGame;
+            bool saved=slot!=null && !string.IsNullOrEmpty(slot.SavePath);
+            previewReady=(saved && (Preview(rig,slot.SavePath) ||
+                Preview(rig,Path.Combine(slot.SavePath,"TutorialProgress")))) ||
+                avatar.gameObject.activeSelf ||
+                Preview(rig,Path.Combine(Application.streamingAssetsPath,"DefaultTutorialSave"));
+            if(!previewReady) {retryAfter=Time.unscaledTime+1;return;}
+            previewMeshes.Clear();
+            avatar.GetComponentsInChildren(true,previewMeshes);
+            foreach(var animator in avatar.GetComponentsInChildren<Animator>(true))
+                animator.cullingMode=AnimatorCullingMode.AlwaysAnimate;
+        }
+        // Avatar.SetVisible controls BodyContainer independently of the root.
+        if(!avatar.gameObject.activeSelf) avatar.gameObject.SetActive(true);
+        avatar.SetVisible(true);
+        foreach(var mesh in previewMeshes)
+        {
+            if(!mesh || !mesh.gameObject.activeInHierarchy) continue;
+            mesh.updateWhenOffscreen=true;
+            mesh.forceRenderingOff=false;
+            mesh.allowOcclusionWhenDynamic=false;
+            if(mesh.shadowCastingMode==UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly)
+                mesh.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.On;
+            // Keep the fill local to this rig even if another camera resets shader globals.
+            mesh.GetPropertyBlock(previewProperties);
+            previewProperties.SetFloat("_DeviceMenuFill",.92f);
+            mesh.SetPropertyBlock(previewProperties);
+        }
+    }
     void Install()
     {
         rig=FindObjectOfType<ScheduleOne.UI.MainMenu.MainMenuRig>(true);
         RenderSettings.fog=false;
         Shader.SetGlobalFloat("_DeviceMenuFill",.86f);
-        attempted=false;
+        previewReady=false;retryAfter=0;
         var bank=home.Find("Bank");
         var background=home.parent.Find("Background");
         if(background)
@@ -159,14 +200,7 @@ public sealed class DeviceMenu : MonoBehaviour
                 var panel=GameObject.Find("MainMenu/Home");
                 if(panel) {home=panel.transform;Install();}
             }
-            if(!attempted && Home && rig && rig.Avatar && !rig.Avatar.gameObject.activeSelf)
-            {
-                attempted=true;
-                var slot=LoadManager.LastPlayedGame;
-                if(slot==null || string.IsNullOrEmpty(slot.SavePath) ||
-                    !Preview(rig,Path.Combine(slot.SavePath,"TutorialProgress")))
-                    Preview(rig,Path.Combine(Application.streamingAssetsPath,"DefaultTutorialSave"));
-            }
+            RefreshPreview();
             if(!intro && SceneManager.GetActiveScene().name=="Main")
             {
                 var root=FindObjectOfType<ScheduleOne.Cutscenes.IntroManager>(true);

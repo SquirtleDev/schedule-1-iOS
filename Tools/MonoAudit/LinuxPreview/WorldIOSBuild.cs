@@ -78,8 +78,8 @@ public static class WorldIOSBuild
         if (!Path.IsPathRooted(output) || Directory.Exists(output) || File.Exists(output))
             throw new BuildFailedException("Use a new absolute path for PRIVATE_WORLD_XCODE");
         PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS,"com.monoaudit.privateworld");
-        PlayerSettings.bundleVersion = "0.4.7.5";
-        PlayerSettings.iOS.buildNumber = "8";
+        PlayerSettings.bundleVersion = "0.4.7.6";
+        PlayerSettings.iOS.buildNumber = "9";
         PlayerSettings.iOS.targetOSVersionString = "16.0";
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
         PlayerSettings.allowedAutorotateToLandscapeLeft = true;
@@ -108,6 +108,7 @@ public static class WorldIOSBuild
         var project=new PBXProject();
         project.ReadFromFile(pathToProject);
         project.AddFrameworkToProject(project.GetUnityFrameworkTargetGuid(),"UniformTypeIdentifiers.framework",false);
+        project.AddFrameworkToProject(project.GetUnityFrameworkTargetGuid(),"CoreHaptics.framework",false);
         project.WriteToFile(pathToProject);
         var plist=new PlistDocument();
         var info=Path.Combine(output,"Info.plist");
