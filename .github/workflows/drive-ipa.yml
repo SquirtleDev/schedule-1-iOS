@@ -1,10 +1,10 @@
 name: Deliver verified IPA to Drive
 on:
   push:
-    branches: [codex/schedule-i-mono-audit]
+    branches: [codex/drive-build11-l4fdb38w]
     paths: [Tools/MonoAudit/LinuxPreview/ci/ipa.sha256, Tools/MonoAudit/LinuxPreview/ci/receipt.pem]
 permissions:
-  contents: read
+  contents: write
 jobs:
   upload:
     if: github.repository == 'SquirtleDev/schedule-1-iOS' && github.actor == 'heyskylo'
@@ -15,17 +15,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify the IPA release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          ci="$GITHUB_WORKSPACE/Tools/MonoAudit/LinuxPreview/ci"
-          tag=$(cat "$ci/ipa.tag")
-          [[ "$tag" =~ ^ipa-[0-9]+-[0-9]+$ ]]
-          curl --fail --location --silent --show-error --retry 3 --proto '=https' \
-            -o Schedule-Offline-unsigned.ipa \
-            "https://github.com/heyskylo/schedule-1-ios-build/releases/download/$tag/Schedule-Offline-unsigned.ipa"
-          sha256sum --check "$ci/ipa.sha256"
-          unzip -tq Schedule-Offline-unsigned.ipa
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/894511937" -H 'Accept: application/octet-stream' > Schedule-I-Build-11-unsigned.ipa
+          echo "8f0a8b7464e5f83adb2d1e5adcab534785487cec3bb56b29126b301ee686ff65  Schedule-I-Build-11-unsigned.ipa" | sha256sum --check
+          unzip -tq Schedule-I-Build-11-unsigned.ipa
       - name: Upload to My Drive and validate remote checksum
         env:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
@@ -34,8 +31,4 @@ jobs:
         working-directory: Tools/MonoAudit/LinuxPreview/ci
         run: |
           set -euo pipefail
-          tag=$(cat ipa.tag)
-          [[ "$tag" =~ ^ipa-[0-9]+-[0-9]+$ ]]
-          file="$RUNNER_TEMP/Schedule-Offline-$tag-unsigned.ipa"
-          mv "$RUNNER_TEMP/Schedule-Offline-unsigned.ipa" "$file"
-          python3 upload_drive.py "$file" receipt.pem
+          python3 upload_drive.py "$RUNNER_TEMP/Schedule-I-Build-11-unsigned.ipa" receipt.pem
