@@ -1,13 +1,13 @@
-name: Build iPhone build 12 and deliver IPA to Drive
+name: Build iPhone build 13 and deliver IPA to Drive
 on:
   push:
-    branches: [codex/ios-device-12-772dae8765]
+    branches: [codex/ios-device-13-040aaafe15]
     paths: [Tools/MonoAudit/LinuxPreview/ci/ipa.sha256, Tools/MonoAudit/LinuxPreview/ci/receipt.pem]
 permissions:
   contents: write
 jobs:
   device:
-    if: github.repository == 'SquirtleDev/schedule-1-iOS' && github.ref == 'refs/heads/codex/ios-device-12-772dae8765'
+    if: github.repository == 'SquirtleDev/schedule-1-iOS' && github.ref == 'refs/heads/codex/ios-device-13-040aaafe15'
     outputs:
       asset: ${{ steps.package.outputs.asset }}
       digest: ${{ steps.package.outputs.digest }}
@@ -21,7 +21,7 @@ jobs:
         run: |
           set -euo pipefail
           xcodebuild -version
-          gh api "repos/$GH_REPO/releases/488415645" > draft.json
+          gh api "repos/$GH_REPO/releases/488540912" > draft.json
           jq -e '.draft == true' draft.json
           for part in aa ab; do
             asset=$(jq -er --arg name "export.$part" '.assets[] | select(.name==$name) | .id' draft.json)
@@ -29,10 +29,10 @@ jobs:
           done
           cat export.aa export.ab > export.zip
           rm export.aa export.ab
-          echo "cf2a347a28cff12c99183cac0747a4afeb55902f424e1b281e8c529bd83adf8b  export.zip" | shasum -a 256 -c -
+          echo "9007ac54d9a185409497518ed4da055d8cd29709bfaccefc7fe114267fe9cd3b  export.zip" | shasum -a 256 -c -
           unzip -q export.zip
           rm export.zip
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' Xcode/Info.plist)" = 12
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' Xcode/Info.plist)" = 13
           df -h .
       - name: Compile and link for ARM64
         run: |
@@ -58,16 +58,16 @@ jobs:
           lipo "$app/$exe" -verify_arch arm64
           lipo "$app/Frameworks/UnityFramework.framework/UnityFramework" -verify_arch arm64
           for scene in level0 level1 level2; do test -s "$app/Data/$scene" || test -s "$app/Frameworks/UnityFramework.framework/Data/$scene"; done
-          zip -qry Schedule-I-Build-12-unsigned.ipa Payload
-          unzip -tq Schedule-I-Build-12-unsigned.ipa
-          shasum -a 256 Schedule-I-Build-12-unsigned.ipa > Schedule-I-Build-12-unsigned.ipa.sha256
-          cat Schedule-I-Build-12-unsigned.ipa.sha256
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = 12
-          gh api "repos/$GH_REPO/releases/488415645" --jq .draft | grep -qx true
+          zip -qry Schedule-I-Build-13-unsigned.ipa Payload
+          unzip -tq Schedule-I-Build-13-unsigned.ipa
+          shasum -a 256 Schedule-I-Build-13-unsigned.ipa > Schedule-I-Build-13-unsigned.ipa.sha256
+          cat Schedule-I-Build-13-unsigned.ipa.sha256
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = 13
+          gh api "repos/$GH_REPO/releases/488540912" --jq .draft | grep -qx true
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = 0.4.7.8
-          file=Schedule-I-Build-12-unsigned.ipa
+          file=Schedule-I-Build-13-unsigned.ipa
           hash=$(shasum -a 256 "$file" | cut -d' ' -f1)
-          curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' --upload-file "$file" "https://uploads.github.com/repos/$GH_REPO/releases/488415645/assets?name=$file" > asset.json
+          curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' --upload-file "$file" "https://uploads.github.com/repos/$GH_REPO/releases/488540912/assets?name=$file" > asset.json
           asset=$(jq -er --arg digest "sha256:$hash" 'select(.state=="uploaded" and .digest==$digest) | .id' asset.json)
           echo "asset=$asset" >> "$GITHUB_OUTPUT"
           echo "digest=$hash" >> "$GITHUB_OUTPUT"
@@ -86,9 +86,9 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          gh api "repos/$GITHUB_REPOSITORY/releases/assets/${{ needs.device.outputs.asset }}" -H 'Accept: application/octet-stream' > Schedule-I-Build-12-unsigned.ipa
-          echo "${{ needs.device.outputs.digest }}  Schedule-I-Build-12-unsigned.ipa" | sha256sum --check
-          unzip -tq Schedule-I-Build-12-unsigned.ipa
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/${{ needs.device.outputs.asset }}" -H 'Accept: application/octet-stream' > Schedule-I-Build-13-unsigned.ipa
+          echo "${{ needs.device.outputs.digest }}  Schedule-I-Build-13-unsigned.ipa" | sha256sum --check
+          unzip -tq Schedule-I-Build-13-unsigned.ipa
       - name: Upload to My Drive and validate remote checksum
         env:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
@@ -97,4 +97,4 @@ jobs:
         working-directory: Tools/MonoAudit/LinuxPreview/ci
         run: |
           set -euo pipefail
-          python3 upload_drive.py "$RUNNER_TEMP/Schedule-I-Build-12-unsigned.ipa" receipt.pem
+          python3 upload_drive.py "$RUNNER_TEMP/Schedule-I-Build-13-unsigned.ipa" receipt.pem
