@@ -1,12 +1,78 @@
-name: Deliver verified IPA to Drive
+name: Build iPhone build 12 and deliver IPA to Drive
 on:
   push:
-    branches: [codex/drive-build11-l4fdb38w]
+    branches: [codex/ios-device-12-772dae8765]
     paths: [Tools/MonoAudit/LinuxPreview/ci/ipa.sha256, Tools/MonoAudit/LinuxPreview/ci/receipt.pem]
 permissions:
   contents: write
 jobs:
+  device:
+    if: github.repository == 'SquirtleDev/schedule-1-iOS' && github.ref == 'refs/heads/codex/ios-device-12-772dae8765'
+    outputs:
+      asset: ${{ steps.package.outputs.asset }}
+      digest: ${{ steps.package.outputs.digest }}
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Fetch and verify the Unity export
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          gh api "repos/$GH_REPO/releases/488415645" > draft.json
+          jq -e '.draft == true' draft.json
+          for part in aa ab; do
+            asset=$(jq -er --arg name "export.$part" '.assets[] | select(.name==$name) | .id' draft.json)
+            gh api "repos/$GH_REPO/releases/assets/$asset" -H 'Accept: application/octet-stream' > "export.$part"
+          done
+          cat export.aa export.ab > export.zip
+          rm export.aa export.ab
+          echo "cf2a347a28cff12c99183cac0747a4afeb55902f424e1b281e8c529bd83adf8b  export.zip" | shasum -a 256 -c -
+          unzip -q export.zip
+          rm export.zip
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' Xcode/Info.plist)" = 12
+          df -h .
+      - name: Compile and link for ARM64
+        run: |
+          set -euo pipefail
+          xcodebuild -project Xcode/Unity-iPhone.xcodeproj -scheme Unity-iPhone \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/Derived" CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO \
+            -quiet build > "$RUNNER_TEMP/build.log" 2>&1 || {
+              grep -Ei 'error:|undefined symbols' "$RUNNER_TEMP/build.log" | tail -10 || true
+              exit 1
+            }
+      - name: Package and verify unsigned IPA
+        id: package
+        run: |
+          set -euo pipefail
+          apps=("$RUNNER_TEMP"/Derived/Build/Products/Release-iphoneos/*.app)
+          [[ ${#apps[@]} == 1 && -d "${apps[0]}" ]]
+          mkdir Payload
+          app="Payload/$(basename "${apps[0]}")"
+          ditto "${apps[0]}" "$app"
+          exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")
+          lipo "$app/$exe" -verify_arch arm64
+          lipo "$app/Frameworks/UnityFramework.framework/UnityFramework" -verify_arch arm64
+          for scene in level0 level1 level2; do test -s "$app/Data/$scene" || test -s "$app/Frameworks/UnityFramework.framework/Data/$scene"; done
+          zip -qry Schedule-I-Build-12-unsigned.ipa Payload
+          unzip -tq Schedule-I-Build-12-unsigned.ipa
+          shasum -a 256 Schedule-I-Build-12-unsigned.ipa > Schedule-I-Build-12-unsigned.ipa.sha256
+          cat Schedule-I-Build-12-unsigned.ipa.sha256
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = 12
+          gh api "repos/$GH_REPO/releases/488415645" --jq .draft | grep -qx true
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = 0.4.7.8
+          file=Schedule-I-Build-12-unsigned.ipa
+          hash=$(shasum -a 256 "$file" | cut -d' ' -f1)
+          curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' --upload-file "$file" "https://uploads.github.com/repos/$GH_REPO/releases/488415645/assets?name=$file" > asset.json
+          asset=$(jq -er --arg digest "sha256:$hash" 'select(.state=="uploaded" and .digest==$digest) | .id' asset.json)
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
+          echo "digest=$hash" >> "$GITHUB_OUTPUT"
   upload:
+    needs: device
     if: github.repository == 'SquirtleDev/schedule-1-iOS' && github.actor == 'heyskylo'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -20,9 +86,9 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          gh api "repos/$GITHUB_REPOSITORY/releases/assets/894511937" -H 'Accept: application/octet-stream' > Schedule-I-Build-11-unsigned.ipa
-          echo "8f0a8b7464e5f83adb2d1e5adcab534785487cec3bb56b29126b301ee686ff65  Schedule-I-Build-11-unsigned.ipa" | sha256sum --check
-          unzip -tq Schedule-I-Build-11-unsigned.ipa
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/${{ needs.device.outputs.asset }}" -H 'Accept: application/octet-stream' > Schedule-I-Build-12-unsigned.ipa
+          echo "${{ needs.device.outputs.digest }}  Schedule-I-Build-12-unsigned.ipa" | sha256sum --check
+          unzip -tq Schedule-I-Build-12-unsigned.ipa
       - name: Upload to My Drive and validate remote checksum
         env:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
@@ -31,4 +97,4 @@ jobs:
         working-directory: Tools/MonoAudit/LinuxPreview/ci
         run: |
           set -euo pipefail
-          python3 upload_drive.py "$RUNNER_TEMP/Schedule-I-Build-11-unsigned.ipa" receipt.pem
+          python3 upload_drive.py "$RUNNER_TEMP/Schedule-I-Build-12-unsigned.ipa" receipt.pem
