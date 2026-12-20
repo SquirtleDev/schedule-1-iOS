@@ -43,6 +43,27 @@ class BatchFrameWait
             il.Emit(OpCodes.Ret);
         }
         foreach(var i in waits){i.OpCode=OpCodes.Call;i.Operand=method;}
+        // The Linux null graphics backend has no X11 display for native cursors.
+        // Leave the actual cursor state machine and all graphical calls intact.
+        var cursor=game.GetType("ScheduleOne.PlayerScripts.CursorManager");
+        var appearance=cursor.Methods.Single(x=>x.Name=="SetCursorAppearance");
+        var calls=appearance.Body.Instructions.Where(i=>i.Operand is MethodReference r &&
+            r.DeclaringType.FullName=="UnityEngine.Cursor" && r.Name=="SetCursor").ToArray();
+        if(calls.Length>0)
+        {
+            var set=(MethodReference)calls[0].Operand;
+            var wrapper=new MethodDefinition("PreviewCursor",MethodAttributes.Static|MethodAttributes.Private,game.TypeSystem.Void);
+            cursor.Methods.Add(wrapper);
+            foreach(var parameter in set.Parameters) wrapper.Parameters.Add(new ParameterDefinition(parameter.ParameterType));
+            var body=wrapper.Body.GetILProcessor();
+            var end=body.Create(OpCodes.Ret);
+            body.Emit(OpCodes.Call,game.ImportReference(batch));
+            body.Emit(OpCodes.Brtrue,end);
+            foreach(var parameter in wrapper.Parameters) body.Emit(OpCodes.Ldarg,parameter);
+            body.Emit(OpCodes.Call,set);
+            body.Append(end);
+            foreach(var call in calls) call.Operand=wrapper;
+        }
         game.Write(args[1]);
         Console.WriteLine("Batch-aware startup waits: "+waits.Count);
     }

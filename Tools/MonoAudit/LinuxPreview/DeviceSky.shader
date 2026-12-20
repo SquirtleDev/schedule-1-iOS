@@ -70,15 +70,15 @@ Shader "Custom/ScheduleOneSky"
                 float3 sun = -_SunDirection*rsqrt(max(1e-5,dot(_SunDirection,_SunDirection)));
                 float3 moon = -_MoonDirection*rsqrt(max(1e-5,dot(_MoonDirection,_MoonDirection)));
                 float ds = saturate(dot(ray,sun)), dm = saturate(dot(ray,moon));
-                float2 s = discUV(ray,sun+float3(0,0,.00001),min(_SunSizeModifier,.052));
+                float2 s = discUV(ray,sun+float3(0,0,.00001),min(_SunSizeModifier,.076));
                 float2 m = discUV(ray,moon+float3(0,0,.00001),_MoonSizeModifier);
                 half4 st = SAMPLE_TEXTURE2D(_SunTexture,sampler_SunTexture,saturate(s));
                 half4 mt = SAMPLE_TEXTURE2D(_MoonTexture,sampler_MoonTexture,saturate(m));
                 float above = smoothstep(-.03,.04,ray.y);
-                sky += above*(pow(ds,480)*min(_SunShine.rgb*.003,0.08)*min(_SunColor,1.2)+
+                sky += above*(pow(ds,64)*float3(.44,.22,.055)+pow(ds,650)*float3(1.05,.68,.18)+
                               pow(dm,120)*min(_MoonShine.rgb*.009,0.12)*_MoonColor);
                 sky = lerp(sky,mt.rgb*_MoonColor,above*mt.a*step(.96,dm)*step(length(m-.5),.5));
-                sky = lerp(sky,st.rgb*min(_SunColor,1.25),above*st.a*step(.96,ds)*step(length(s-.5),.5));
+                sky = lerp(sky,max(st.rgb*min(_SunColor,1.25),float3(2.35,2.1,1.6)),above*st.a*step(.96,ds)*step(length(s-.5),.5));
                 return half4(max(0,sky),1);
             }
             ENDHLSL

@@ -7,11 +7,37 @@ using Mono.Cecil;
 using Mono.Cecil.Cil;
 class PreviewUI
 {
+    // A programmatic submit can have no event to consume. Keep the submit
+    // callbacks and deactivation, then consume a real input event exactly once.
+    static bool GuardSubmit(ModuleDefinition tmp)
+    {
+        var submit=tmp.GetType("TMPro.TMP_InputField").Methods.Single(m=>m.Name=="OnSubmit");
+        var use=submit.Body.Instructions.Single(i=>i.OpCode==OpCodes.Callvirt &&
+            i.Operand is MethodReference call && call.FullName=="System.Void UnityEngine.EventSystems.AbstractEventData::Use()");
+        var load=use.Previous;
+        if(load.OpCode!=OpCodes.Ldarg_1 || use.Next.OpCode!=OpCodes.Ret)
+            throw new InvalidDataException("Unexpected TMP submit handler");
+        if(load.Previous.OpCode==OpCodes.Brfalse && load.Previous.Operand==use.Next) return false;
+        var il=submit.Body.GetILProcessor();
+        il.InsertBefore(load,il.Create(OpCodes.Ldarg_1));
+        il.InsertBefore(load,il.Create(OpCodes.Brfalse,use.Next));
+        return true;
+    }
+
     static void Main(string[] args)
     {
         var resolver = new DefaultAssemblyResolver();
         foreach (var dir in args.Where((v,i)=>i!=1)) resolver.AddSearchDirectory(dir);
         var rp = new ReaderParameters { AssemblyResolver=resolver };
+        if(args[0]=="--submit")
+        {
+            using(var target=ModuleDefinition.ReadModule(args[1],rp))
+            {
+                if(!GuardSubmit(target)) { File.Copy(args[1],args[2],true); return; }
+                target.Write(args[2]);
+            }
+            return;
+        }
         var core = ModuleDefinition.ReadModule(Path.Combine(args[2],"UnityEngine.CoreModule.dll"),rp);
         var graphics = core.GetType("UnityEngine.SystemInfo").Methods.Single(x=>x.Name=="get_graphicsDeviceType");
         int nullDevice = Convert.ToInt32(graphics.ReturnType.Resolve().Fields.Single(f=>f.Name=="Null").Constant);
@@ -37,6 +63,7 @@ class PreviewUI
         // The recovered player DLL's RequireComponent attribute fails to resolve in the editor.
         // Include CanvasRenderer explicitly in the new caret's component array.
         var tmp = ModuleDefinition.ReadModule(Path.Combine(args[0],"Unity.TextMeshPro.dll"),rp);
+        GuardSubmit(tmp);
         var enable = tmp.GetType("TMPro.TMP_InputField").Methods.Single(m=>m.Name=="OnEnable");
         var caret = enable.Body.Instructions.Single(i=>i.OpCode==OpCodes.Ldstr && (string)i.Operand=="Caret");
         var size=caret.Next;

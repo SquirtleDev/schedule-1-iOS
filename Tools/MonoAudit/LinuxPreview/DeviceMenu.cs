@@ -15,12 +15,13 @@ public sealed class DeviceMenu : MonoBehaviour
     CanvasGroup group;
     readonly Texture2D[] sources=new Texture2D[2];
     readonly Sprite[] display=new Sprite[2];
-    Renderer van;
+    Button newGame;
     CanvasGroup fade;
-    bool presented;
+    bool presented,shownOnce;
+    int clearFrames;
     public static bool WaitingForMenu => SceneManager.GetActiveScene().name=="Menu" &&
-        (!current || !current.home || !current.presented);
-    public static bool Home => current && current.presented && current.HomeActive;
+        (!current || !current.home || !current.shownOnce);
+    public static bool Home => current && current.presented && current.HomeActive && !WorldLoading.Active && !WorldTouchPad.Editing;
     bool HomeActive => SceneManager.GetActiveScene().name=="Menu" && home &&
         home.gameObject.activeInHierarchy && (!loading || !loading.IsOpen);
     static DeviceMenu current;
@@ -32,7 +33,10 @@ public sealed class DeviceMenu : MonoBehaviour
         var host=new GameObject("Device menu layout");
         DontDestroyOnLoad(host);
         current=host.AddComponent<DeviceMenu>();
+        host.AddComponent<LanSession>();
+        host.AddComponent<LanMenu>();
         host.AddComponent<DeviceSettings>();
+        host.AddComponent<WorldLoading>();
         host.AddComponent<DeviceDashboard>();
         host.AddComponent<DeviceFeedback>();
     }
@@ -87,12 +91,15 @@ public sealed class DeviceMenu : MonoBehaviour
     }
     void PresentMenu()
     {
-        if(presented || !HomeActive || (group && group.alpha<.95f) ||
-           (fade && fade.isActiveAndEnabled && fade.alpha>.05f)) return;
-        // isVisible reflects the previous rendered frame. In batch mode the
-        // preview only renders on demand, after its menu checks have run.
-        presented=van && van.enabled && van.gameObject.activeInHierarchy &&
-            (van.isVisible || Application.isBatchMode);
+        bool clear=HomeActive && !WorldTouchPad.Editing && !WorldLoading.Active &&
+            (!group || group.alpha>=.99f) && (!fade || !fade.isActiveAndEnabled || fade.alpha<=.01f);
+        // The Home UI and its fade drive presentation on every render pipeline.
+        // A per-mesh camera callback can be absent on Metal or offscreen passes.
+        if(!shownOnce && newGame)
+            clear &= newGame.isActiveAndEnabled && newGame.IsInteractable();
+        clearFrames=clear ? Mathf.Min(3,clearFrames+1) : 0;
+        presented=clearFrames>=3;
+        shownOnce |= presented;
     }
     void RefreshPreview()
     {
@@ -138,12 +145,18 @@ public sealed class DeviceMenu : MonoBehaviour
         RenderSettings.fog=false;
         Shader.SetGlobalFloat("_DeviceMenuFill",.86f);
         previewReady=false;retryAfter=0;
-        presented=false;
-        var rv=GameObject.Find("Scene/RV/rv/Main");
-        van=rv ? rv.GetComponent<Renderer>() : null;
+        shownOnce=presented=false;
+        clearFrames=0;
+        var start=home.Find("Bank/Panel/NewGame");
+        newGame=start ? start.GetComponent<Button>() : null;
         var cover=GameObject.Find("FullScreenFade");
         fade=cover ? cover.GetComponent<CanvasGroup>() : null;
         var bank=home.Find("Bank");
+        var version=bank.Find("Version");
+        if(version && version.TryGetComponent<TMPro.TMP_Text>(out var label))
+            label.text="v"+Application.version;
+        if(version && version.TryGetComponent<Text>(out var legacy))
+            legacy.text="v"+Application.version;
         var background=home.parent.Find("Background");
         if(background)
         {
@@ -234,8 +247,9 @@ public sealed class DeviceMenu : MonoBehaviour
         if(home && HomeActive)
         {
             PresentMenu();
-            if(group) group.blocksRaycasts=!DeviceSettings.Open;
+            if(group) group.blocksRaycasts=!LanMenu.Modal && !DeviceSettings.Open && !WorldTouchPad.Editing;
         }
+        else {clearFrames=0;presented=false;}
         if(intro && intro.gameObject.activeInHierarchy)
         {
             var image=intro.GetComponent<Image>();

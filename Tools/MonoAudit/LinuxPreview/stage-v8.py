@@ -1,4 +1,4 @@
-"""Apply the 0.4.7.7 overlay to a closed, previously staged private project."""
+"""Apply the 0.4.7.8 overlay to a closed, previously staged private project."""
 import re
 import sys
 from pathlib import Path
@@ -14,17 +14,18 @@ def write(path, data):
     if not path.exists() or path.read_bytes()!=data:
         path.write_bytes(data)
 
-for name in ['DeviceMenu.cs','DeviceDashboard.cs','DeviceSettings.cs','DeviceFeedback.cs',
-             'WorldTouchPad.cs','DeviceAvatar.shader','DeviceFace.shader','WorldForest.cs','DeviceTarget.shader',
-             'Editor/DeviceMasks.cs'] + (['Editor/WorldIOSBuild.cs','Plugins/iOS/DeviceLight.mm'] if ios else []):
+for name in ['DeviceMenu.cs','LanSession.cs','LanAuthenticator.cs','LanMenu.cs','DeviceDashboard.cs','DeviceSettings.cs','DeviceFeedback.cs',
+             'WorldTouchPad.cs','ControlEditor.cs','WorldLoading.cs','RoadDust.cs','WorldForwardCamera.cs','DeviceAgent.cs',
+             'Resources/DeviceMist.shader','Shader/DeviceSky.shader','DeviceAvatar.shader','DeviceFace.shader','WorldForest.cs','DeviceTarget.shader',
+             'Editor/DeviceMasks.cs'] + (['DeviceLifetime.cs','Editor/WorldScenePreparation.cs','Editor/WorldIOSBuild.cs','Plugins/iOS/DeviceLight.mm'] if ios else []):
     write(assets/name,(here/Path(name).name).read_bytes())
-for name,key in dict(Header8='ee3dac1a',Controls8='0888f326',Guide8='eeef96ea',Hand8='85bdf31b').items():
+for name,key in dict(Header8='ee3dac1a',Controls11='53013701').items():
     source=artwork/(name+'.png')
     if not source.exists():
         source,=artwork.glob('*-'+key+'-*.png')
     write(assets/'Resources/DeviceUI'/(name+'.bytes'),source.read_bytes())
 settings=root/'ProjectSettings/ProjectSettings.asset'
-write(settings,re.sub(rb'(?m)^  bundleVersion: .*',b'  bundleVersion: 0.4.7.7',settings.read_bytes()))
+write(settings,re.sub(rb'(?m)^  bundleVersion: .*',b'  bundleVersion: 0.4.7.8',settings.read_bytes()))
 guid=b'91479e461e67485fbd868b098f36ed46'
 write(assets/'DeviceTarget.shader.meta',b'fileFormatVersion: 2\nguid: '+guid+b'\n')
 marker=assets/'Material/pot target mat.mat'
@@ -35,6 +36,16 @@ for material in (assets/'Material').glob('*.mat'):
     data=material.read_bytes()
     if b'a8cbe54524fa21247808cbf026f5cf02' in data:
         write(material,re.sub(rb'(?m)^  m_Shader: .*',b'  m_Shader: {fileID: 4800000, guid: '+sdf+b', type: 3}',data))
+# In URP a diffuse alpha channel overrides the terrain layer's smoothness.
+# These four opaque RGB maps have a constant white alpha in the private source.
+for name in ('sand_redder','sand_redder dark','Gravel_Albedo','T_ground_03_BC'):
+    path=assets/'Texture2D'/(name+'.png.meta')
+    write(path,path.read_bytes().replace(b'alphaUsage: 1',b'alphaUsage: 0'))
+rock=assets/'TerrainLayer/Rocky sand.terrainlayer'
+write(rock,rock.read_bytes().replace(b'm_Metallic: 0.11',b'm_Metallic: 0'))
+sand=assets/'Material/sandy world base.mat'
+data=sand.read_bytes().replace(b'_EnvironmentReflections: 1',b'_EnvironmentReflections: 0').replace(b'_SpecularHighlights: 1',b'_SpecularHighlights: 0')
+write(sand,data.replace(b'm_ValidKeywords: []',b'm_ValidKeywords:\n  - _ENVIRONMENTREFLECTIONS_OFF\n  - _SPECULARHIGHLIGHTS_OFF'))
 if ios:
     for meta in (assets/'Texture2D').glob('*.png.meta'):
         data=meta.read_bytes()

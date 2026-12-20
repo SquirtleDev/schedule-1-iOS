@@ -1,16 +1,16 @@
-# iPhone v0.4.7.7, build 10
+# iPhone v0.4.7.8, build 12
 
 ## Playing in landscape
 
-Open the translucent gear from Home or Pause. Device settings include the FPS counter, frame time, Unity memory, autosave interval, screen fit, render scale, target FPS, controller visibility and the eye button. Autosave defaults to five minutes. Copy Session.log from Documents before relaunching.
+Open the translucent gear from Home or Pause. Device settings include the FPS counter, frame time, Unity memory, autosave interval, screen fit, render scale, target FPS, controller visibility and Rotate screen. Horizontal keeps the original in-game phone orientation. Vertical keeps the handset upright and fits wide apps inside it. Autosave defaults to five minutes. Copy Session.log from Documents before relaunching.
 
 The screen fit choices are full screen, safe area, 16:9 and 18:9. The camera viewport changes independently of render scale. The overlay controls stay inside the safe area. Lower render scale for less GPU work. Target FPS ranges from 15 to 120. The display, device power settings, temperature and workload can limit the actual rate.
 
-Pressed controls highlight green. Swipe open space to turn. Push the stick fully to sprint. Tap a hotbar slot to send its number key, including while moving. Tap an equipped slot again to put the item away. The hand appears over a valid interaction. The primary action uses the equipped item. Empty your hands to punch. The backpack opens the character inventory. Tap Drop twice within two seconds to discard the equipped stack. Discarded items cannot be picked back up. The eye toggles the external character camera. Change it to Hold in device settings for a momentary view. Jump and crouch have separate buttons. In a vehicle use the pedal ends for forward and reverse.
+Pressed controls highlight green. Swipe open space to turn. Push the stick fully to sprint. Tap a hotbar slot to send its number key, including while moving. Tap an equipped slot again to put the item away. The hand appears over a valid interaction. Tap the hammer for a left click to place an item. Hold the fist to holster an equipped item and punch. The bullet fires, the crosshair aims and the eye toggles character view. Tap the backpack for inventory. Use the down arrow to descend ladders or crouch on foot. When driving, steer and accelerate or reverse with the stick. The long arrow pad adjusts camera pitch. The light controls headlights and the door exits the car.
 
-Use the pause bars at the top right. Tap the nearby X for Escape. It sits to the left of Pause on foot and below it while driving. Tap X to leave settings or a handover. Use a finger directly on inventories and task screens. While dragging a stack, use a second finger on the minus or plus button to adjust the amount before dropping it. When pouring, drag with one finger and use the tilt buttons with another. Use Fill at a tap.
+Tap the corner X for Escape, including while a controller hides the other buttons. Use a finger directly on inventories and task screens. While dragging a stack, use a second finger on the minus or plus button to adjust the amount before dropping it. When pouring, drag with one finger and use the tilt buttons with another. Use Fill at a tap.
 
-Pause and tap Edit to move buttons, resize them or adjust opacity. Choose On foot or Driving to edit each layout. Done saves the layout. Reset restores the defaults. Build 8 starts a separate layout for the new controls. The previous saved layout remains stored.
+Controls opens on first launch. Choose On foot or Driving, drag a control, then pinch to resize or use the Size and Opacity sliders. Tap Done to save. Reopen with Settings > Edit controls. The gear also has Fog and Haptics intensity sliders. At 100% vibration uses the strongest supported pulse. The hand also appears for trash bag prompts.
 
 ## Staging after the offline export setup
 
@@ -20,13 +20,25 @@ Run these commands once in a closed staging copy after the earlier offline patch
 bash patch-tutorial-storage.sh "$project"
 bash patch-device-pointer.sh "$project"
 bash patch-mobile.sh "$project"
+bash patch-submit.sh "$project"
 python3 stage-effects.py "$project" --agents-only
 python3 stage-device-fixes.py "$project"
 python3 stage-ember.py "$project"
+bash patch-load.sh "$project"
 python3 stage-v8.py "$project" "$private_reference_directory"
 ```
 
-Keep the four supplied PNGs outside Git. The staging script accepts Controls8.png, Guide8.png, Hand8.png and Header8.png or their original attachment filenames.
+Keep the two supplied PNGs outside Git. The staging script accepts Controls11.png and Header8.png or their original attachment filenames.
+
+For a staged build 11, run patch-load.sh then stage-v8.py. For build 10, run patch-submit.sh first. Set UNITY_DATA to the editor Data directory if using the container directly.
+
+To run the editor checks, copy ControlsCheck.cs into the staged Assets/Editor folder and use the following command on a closed private project.
+
+```bash
+bash unity-docker.sh -batchmode -nographics -buildTarget iOS -projectPath "$project" -executeMethod ControlsCheck.Run -quit --burst-disable-compilation
+```
+
+Check for CHECK12, both CHECK11 messages and no graphics restore mismatch. This covers the actual phone prefab, 18 control centers, Escape hit testing in seven modes and TMP callbacks with and without event data. On hardware, also check placement while moving, the camera pad while steering, every phone app in both modes and repeated town transitions on a 4 GB device. A memory warning should lower the texture streaming budget. After 90 seconds without warnings the budget should recover by 32 MB every 15 seconds.
 
 The save patch checks for a loaded slot and seeds its TutorialProgress directory from DefaultTutorialSave on first use. Later loads use that slot's checkpoint. The main slot retains its original world and tutorial transition flag. The device pointer intercepts the two game pointer getters during a touch drag and the queued release. Loading animations use unscaled time.
 

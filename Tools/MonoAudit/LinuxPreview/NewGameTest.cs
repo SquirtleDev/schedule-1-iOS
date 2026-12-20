@@ -65,8 +65,10 @@ public static class NewGameTest
             Object.Destroy(sample);
         }
     }
+    static bool Headless => SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null;
     static void ScreenCheck(string name)
     {
+        if(Headless) return;
         var eye=Camera.main;
         if(!eye) eye=Object.FindObjectsOfType<Camera>().Where(c=>c.enabled && !c.targetTexture).OrderByDescending(c=>c.depth).FirstOrDefault();
         if(!eye) return;
@@ -143,12 +145,22 @@ public static class NewGameTest
     {
         if(SessionState.GetBool(Key,false)) EditorApplication.update+=Tick;
     }
+#if UNITY_EDITOR_LINUX
+    // Unity skips GDK setup with -nographics. Input System still queries X11
+    // for keyboard prompt names, even on a touch-only test under xvfb-run.
+    [System.Runtime.InteropServices.DllImport("libgdk-3.so.0")]
+    static extern int gdk_init_check(IntPtr argc,IntPtr argv);
+#endif
     public static void Run()
     {
         if(!Application.isBatchMode || Environment.GetEnvironmentVariable("PRIVATE_NEW_GAME")!="1" ||
            !File.Exists("/root/.config/unity3d/TVGS/.isolated") ||
            Directory.Exists("/root/.config/unity3d/TVGS/Schedule I/Saves") != Resume)
             throw new InvalidOperationException("Needs a fresh test mount");
+#if UNITY_EDITOR_LINUX
+        if(Headless && gdk_init_check(IntPtr.Zero,IntPtr.Zero)==0)
+            throw new InvalidOperationException("Run the null-graphics test under xvfb-run");
+#endif
         DeviceMasks.Restore();
         EditorSceneManager.OpenScene("Assets/Scenes/Menu.unity");
         // Software rendering duplicates the world in host RAM. This affects only
@@ -182,7 +194,7 @@ public static class NewGameTest
     {
         if(!b || !b.gameObject.activeInHierarchy || !b.interactable) throw new Exception("Unavailable button at step "+step);
         Debug.Log("FLOW press "+PathOf(b.transform));
-        if(step==0 && (Resume || QuickTap))
+        if(step==0 && ((Resume && !Headless) || QuickTap))
         {
             UnityEngine.InputSystem.InputSystem.settings.editorInputBehaviorInPlayMode=UnityEngine.InputSystem.InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             UnityEngine.InputSystem.InputSystem.settings.backgroundBehavior=UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
@@ -221,6 +233,7 @@ public static class NewGameTest
     }
     static void CapturePlayerView(string name)
     {
+        if(Headless) return;
         var camera=Camera.main;
         var hdr=RenderTexture.GetTemporary(960,540,24,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear);
         var resolved=RenderTexture.GetTemporary(960,540,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
@@ -375,6 +388,71 @@ public static class NewGameTest
         }
         finally { view.targetTexture=null; RenderTexture.ReleaseTemporary(hdr); Object.DestroyImmediate(view.gameObject); }
     }
+    static string Role=>Environment.GetEnvironmentVariable("PRIVATE_LAN_TEST");
+    static string Shared=>Environment.GetEnvironmentVariable("PRIVATE_LAN_SYNC");
+    static int sequence;
+    static Vector3 origin;
+    static bool moved,crouched,standing;
+    static void LanTick(double now)
+    {
+        var host=Role=="host";
+        var lan=LanSession.Current;
+        if(!lan) return;
+        if(now-started>5400 || !string.IsNullOrEmpty(lan.Error)) {Debug.LogError("LAN TEST "+lan.Error);Finish(3);return;}
+        if(step==0 && DeviceMenu.Home && DeviceDashboard.Verified)
+        {
+            if(host)
+            {
+                lan.Host();
+                Press(GameObject.Find("MainMenu/Home/Bank/Panel/Continue").GetComponent<Button>());
+                step=1; next=now+2;
+            }
+            else if(File.Exists(Shared+"/ready"))
+            {
+                lan.Join(Environment.GetEnvironmentVariable("PRIVATE_LAN_IP"),File.ReadAllText(Shared+"/ready"));
+                step=4;
+            }
+            return;
+        }
+        if(step==1 && now>=next) {Press(Find("LoadGame","Continue"));step=4;return;}
+        if(step!=4 || !LanSession.Ready) return;
+        if(host && !File.Exists(Shared+"/ready")) File.WriteAllText(Shared+"/ready",lan.Code);
+        var local=ScheduleOne.PlayerScripts.Player.Local;
+        var remote=Object.FindObjectsOfType<ScheduleOne.PlayerScripts.Player>().FirstOrDefault(p=>p!=local && !p.IsOwner && !string.IsNullOrEmpty(p.PlayerCode) && p.PlayerCode!="0");
+        if(!remote || !local || !remote.Avatar || !remote.Avatar.Animation || !local.PlayerLoaded) return;
+        var marker=Shared+"/"+Role;
+        if(!File.Exists(marker)) File.WriteAllText(marker,local.PlayerCode);
+        var other=Shared+"/"+(host?"guest":"host");
+        if(!File.Exists(other) || remote.PlayerCode!=File.ReadAllText(other) || remote.PlayerCode==local.PlayerCode) return;
+        var move=Object.FindObjectOfType<ScheduleOne.PlayerScripts.PlayerMovement>();
+        if(!move || !move.Controller.enabled) return;
+        if(sequence==0)
+        {
+            origin=remote.transform.position;
+            Debug.Log("LAN TEST distinct peer IDs and local player loaded "+Role);
+            next=now+5;sequence++;
+        }
+        var delta=remote.transform.position-origin;delta.y=0;
+        moved|=delta.magnitude>.4f;
+        crouched|=remote.Avatar.Animation.IsCrouched;
+        standing|=crouched && !remote.Avatar.Animation.IsCrouched;
+        if(now<next) return;
+        Debug.Log($"LAN TEST {Role} phase={sequence} remoteXZ={delta.magnitude:F2} remoteCrouch={remote.Crouched} animation={remote.Avatar.Animation.IsCrouched}");
+        if(moved && standing && !File.Exists(marker+".pass")) File.WriteAllText(marker+".pass","ok");
+        if(File.Exists(other+".pass") && File.Exists(marker+".pass"))
+        {
+            Debug.Log("LAN TEST PASS "+Role);
+            Finish(0);return;
+        }
+        if(sequence>30) {Finish(4);return;}
+        move.SetCrouched(sequence%2==1);
+        // Headless frames can take seconds. Drive the local collision
+        // controller directly so the test impulse cannot expire between frames.
+        var before=move.Controller.transform.position;
+        move.Controller.Move((sequence%2==1?1:-1)*Vector3.right*1.25f);
+        Debug.Log($"LAN TEST {Role} local step={Vector3.Distance(before,move.Controller.transform.position):F2}");
+        sequence++;next=now+4;
+    }
     static void Tick()
     {
         if(!EditorApplication.isPlaying || EditorApplication.isCompiling || Time.frameCount<2) return;
@@ -390,6 +468,7 @@ public static class NewGameTest
             if(QuickTap && quickStart>0 && Time.frameCount-quickStart<8) return;
             double now=EditorApplication.timeSinceStartup;
             if(started==0){started=now;next=now+4;}
+            if(Role=="host" || Role=="guest"){LanTick(now);return;}
             string scene=SceneManager.GetActiveScene().name;
             if (Rack && gameplayFrame>=0 && step==4 && !rackDone)
             {
@@ -453,6 +532,16 @@ public static class NewGameTest
                         Debug.Log("STORY tutorial registered="+(ScheduleOne.Quests.Quest.GetQuest("Another Day in Paradise")!=null));
                         var storage=Object.FindObjectOfType<ScheduleOne.Persistence.SaveManager>();
                         var slot=load.LoadedGameFolderPath;
+                        if(Resume && Headless && Environment.GetEnvironmentVariable("PRIVATE_LOAD_ONLY")=="1")
+                        {
+                            if(!ScheduleOne.PlayerScripts.Player.Local.PlayerLoaded || WorldLoading.Active)
+                                throw new Exception("Premature player or graphics readiness");
+                            Debug.Log("FLOW existing tutorial save ready");
+                            step=5;
+                            next=EditorApplication.timeSinceStartup+180;
+                            load.ExitToMenu();
+                            return;
+                        }
                         if(Resume && !(Rack?rackDone:TouchProbe.Complete)) { gameplayFrame=Time.frameCount;return; }
                         if(!slot.EndsWith("/TutorialProgress")) throw new Exception("Unsafe tutorial destination "+slot);
                         if(!saveRequested)
@@ -513,6 +602,7 @@ public static class NewGameTest
                             throw new InvalidOperationException("No isolated save manager");
                         Debug.Log("FLOW saving test slot");
                         manager.Save();
+                        if(Headless) { saveRequested=true; return; }
                         rainProbe=new GameObject("Rain test");
                         var effect=rainProbe.AddComponent<UnityEngine.VFX.VisualEffect>();
                         effect.visualEffectAsset=AssetDatabase.LoadAssetAtPath<UnityEngine.VFX.VisualEffectAsset>("Assets/VisualEffectAsset/Rain.asset");
@@ -523,6 +613,15 @@ public static class NewGameTest
                     }
                     else if(Time.frameCount - gameplayFrame >= 60 && !Object.FindObjectOfType<ScheduleOne.Persistence.SaveManager>().IsSaving)
                     {
+                        if(Headless)
+                        {
+                            CheckRig();
+                            Debug.Log("FLOW null graphics, skipping image checks");
+                            step=5;
+                            next=EditorApplication.timeSinceStartup+180;
+                            load.ExitToMenu();
+                            return;
+                        }
                         var camera=Camera.main;
                         Debug.Log($"FLOW active camera={PathOf(camera.transform)} position={camera.transform.position} forward={camera.transform.forward} mask={camera.cullingMask} fov={camera.fieldOfView}");
                         bool black=false;
@@ -584,7 +683,7 @@ public static class NewGameTest
                     }
                 }
             }
-            if(now-started>1800 || (scene=="Menu" && now-started>60 && step<4)){Finish(3);return;}
+            if(now-started>1800 || (scene=="Menu" && now-started>600 && step<4)){Finish(3);return;}
             if(now<next || scene!="Menu")return;
             next=now+2;
             if(QuickTap && step==1)
@@ -593,8 +692,15 @@ public static class NewGameTest
                 Finish(menuClicks==1 ? 0 : 2);
                 return;
             }
-            if(step==0 && !DeviceDashboard.Verified) return;
-            if(step==0){DeviceSettings.CheckDisplay();CheckRig();InspectScene();if(!Resume && !QuickTap) ScreenCheck("Home");}
+            if(step==0 && (!DeviceDashboard.Verified || !DeviceMenu.Home)) return;
+            if(step==0 && QuickTap)
+            {
+                var gear=typeof(DeviceSettings).GetProperty("Gear",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
+                if(DeviceMenu.WaitingForMenu || !(bool)gear.GetValue(null) || !Object.FindObjectOfType<DeviceDashboard>().isActiveAndEnabled)
+                    throw new Exception("Home dashboard or settings gear unavailable");
+                Debug.Log("MENU changelog, battery dashboard and gear ready");
+            }
+            if(step==0){DeviceSettings.CheckDisplay();CheckRig();if(!Headless) InspectScene();if(!Resume && !QuickTap) ScreenCheck("Home");}
             if (Resume && step < 4)
             {
                 if(step==0)

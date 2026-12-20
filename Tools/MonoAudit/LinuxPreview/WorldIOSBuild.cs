@@ -48,9 +48,9 @@ public static class WorldIOSBuild
             "Assets/Resources/DeviceParticles.shader",
             "Assets/DeviceAgent.cs",
             "Assets/DeviceEffects.cs",
-            "Assets/WorldTouchPad.cs",
+            "Assets/WorldTouchPad.cs","Assets/ControlEditor.cs","Assets/WorldLoading.cs","Assets/Plugins/LoadBridge.dll","Assets/RoadDust.cs",
             "Assets/DeviceMenu.cs",
-            "Assets/DeviceSettings.cs","Assets/DeviceFace.shader","Assets/DeviceBeam.shader","Assets/Resources/DeviceUI/Controls8.bytes","Assets/DeviceDashboard.cs","Assets/DeviceFeedback.cs","Assets/DeviceCoverage.shader","Assets/DeviceTarget.shader",
+            "Assets/DeviceSettings.cs","Assets/DeviceFace.shader","Assets/DeviceBeam.shader","Assets/Resources/DeviceUI/Controls11.bytes","Assets/DeviceDashboard.cs","Assets/DeviceFeedback.cs","Assets/DeviceCoverage.shader","Assets/DeviceTarget.shader",
             "Assets/DeviceAvatar.shader",
             "Assets/DeviceLiquid.shader",
             "Assets/Plugins/TutorialStorage.dll",
@@ -78,8 +78,8 @@ public static class WorldIOSBuild
         if (!Path.IsPathRooted(output) || Directory.Exists(output) || File.Exists(output))
             throw new BuildFailedException("Use a new absolute path for PRIVATE_WORLD_XCODE");
         PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS,"com.monoaudit.privateworld");
-        PlayerSettings.bundleVersion = "0.4.7.7";
-        PlayerSettings.iOS.buildNumber = "10";
+        PlayerSettings.bundleVersion = "0.4.7.8";
+        PlayerSettings.iOS.buildNumber = "14";
         PlayerSettings.iOS.targetOSVersionString = "16.0";
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
         PlayerSettings.allowedAutorotateToLandscapeLeft = true;
@@ -113,6 +113,7 @@ public static class WorldIOSBuild
         var plist=new PlistDocument();
         var info=Path.Combine(output,"Info.plist");
         plist.ReadFromFile(info);
+        plist.root.SetString("NSLocalNetworkUsageDescription","Host or join a game with another device on your local Wi-Fi network.");
         plist.root.SetBoolean("UIFileSharingEnabled",true);
         plist.root.SetBoolean("LSSupportsOpeningDocumentsInPlace",true);
         plist.root.SetBoolean("CADisableMinimumFrameDurationOnPhone",true);

@@ -61,7 +61,7 @@ public sealed class WorldForwardCamera : MonoBehaviour
             Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
         mist.SetFloat("_SunVisible",sun && !blocked ? 1f : 0f);
         mist.SetColor("_MistTint",horizon*.7f);
-        mist.SetFloat("_MistDensity",.00155f);
+        mist.SetFloat("_MistDensity",.00155f*DeviceSettings.Fog*.01f);
         Graphics.DrawMesh(mistMesh,Matrix4x4.identity,mist,0,camera,0,null,false,false,false);
     }
     void OnDestroy()
@@ -120,6 +120,7 @@ public sealed class WorldForwardCamera : MonoBehaviour
     static Color ColorMax(Color value, Color minimum) => new Color(
         Mathf.Max(value.r,minimum.r),Mathf.Max(value.g,minimum.g),Mathf.Max(value.b,minimum.b));
     Light sun;
+    float nextSun;
     WorldForest forest;
     public static void Configure(Camera camera)
     {
@@ -138,6 +139,7 @@ public sealed class WorldForwardCamera : MonoBehaviour
         if (scene != "Main" && scene != "Tutorial") { previous=null; return; }
         var camera = Camera.main;
         if (!camera) return;
+        if(WorldLoading.Reduced) return;
         if(scene=="Main") CheckPresentation(camera);
         RouteFog(SceneManager.GetActiveScene().handle);
         if (camera!=previous)
@@ -168,8 +170,9 @@ public sealed class WorldForwardCamera : MonoBehaviour
             var manager=FindObjectOfType<InstancingManager>();
             if(manager) forest=manager.gameObject.AddComponent<WorldForest>();
         }
-        if(!sun || !sun.isActiveAndEnabled || Time.frameCount%90==0)
+        if(Time.unscaledTime>=nextSun || (sun && !sun.isActiveAndEnabled))
         {
+            nextSun=Time.unscaledTime+1;
             sun=null;
             foreach(var light in FindObjectsByType<Light>(FindObjectsSortMode.None))
                 if(light.type==LightType.Directional && light.isActiveAndEnabled &&
@@ -192,12 +195,12 @@ public sealed class WorldForwardCamera : MonoBehaviour
             RenderSettings.ambientGroundColor=ColorMax(ground,floor*.8f);
         }
         var horizon=Shader.GetGlobalColor("_SkyLowerColor");
-        RenderSettings.fog=true;
+        RenderSettings.fog=DeviceSettings.Fog>0;
         RenderSettings.fogMode=FogMode.ExponentialSquared;
-        RenderSettings.fogDensity=.00235f;
+        RenderSettings.fogDensity=.00235f*DeviceSettings.Fog*.01f;
         horizon=Color.Lerp(horizon,Shader.GetGlobalColor("_SkyMiddleColor"),.39f);
         LocalLights(camera.transform.position);
-        if(scene!="Main" || !creator || !creator.IsOpen) DrawMist(camera,horizon);
+        if(DeviceSettings.Fog>0 && (scene!="Main" || !creator || !creator.IsOpen)) DrawMist(camera,horizon);
         RenderSettings.fogColor=(horizon.maxColorComponent>0 ? horizon.gamma : RenderSettings.ambientEquatorColor);
     }
 }

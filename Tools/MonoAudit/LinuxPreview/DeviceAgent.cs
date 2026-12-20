@@ -8,14 +8,16 @@ public sealed class DeviceAgent : MonoBehaviour
 {
     NavMeshAgent agent;
     bool bound;
+    int phase;
     void OnEnable()
     {
         if (!agent) agent=GetComponent<NavMeshAgent>();
+        phase=(GetInstanceID() & int.MaxValue)%10;
         if(!bound) TryBind();
     }
     void Update()
     {
-        if(!bound && Time.frameCount%10==0) TryBind();
+        if(!bound && Time.frameCount%10==phase) TryBind();
     }
     void TryBind()
     {

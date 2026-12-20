@@ -39,6 +39,7 @@ Shader "Custom/DeviceMist"
                 float d=max(1+g*g-2*g*clamp(dot(ray,-sun.direction),-1,1),1e-6);
                 float phase=(1-g*g)/(12.56637096*d*sqrt(d));
                 float light=0;
+                [branch] if(_SunVisible>0)
                 [loop] for(int k=0;k<15;k++)
                 {
                     float3 p=origin+ray*(jitter+k*stepSize);

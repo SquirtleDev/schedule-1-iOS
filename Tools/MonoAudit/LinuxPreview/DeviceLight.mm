@@ -69,7 +69,8 @@ extern "C" int DevicePulse(float amplitude,int triggers,int haptic) {
     if (haptic) {
         static UIImpactFeedbackGenerator *soft=[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleSoft];
         static UIImpactFeedbackGenerator *firm=[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
-        UIImpactFeedbackGenerator *tap=amplitude<.35f?soft:firm;
+        static UIImpactFeedbackGenerator *heavy=[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleHeavy];
+        UIImpactFeedbackGenerator *tap=amplitude>=.999f?heavy:(amplitude<.35f?soft:firm);
         [tap impactOccurredWithIntensity:amplitude];
         for (GCController *pad in GCController.controllers)
             if (ControllerTap(pad,amplitude)) played=true;
@@ -89,4 +90,13 @@ extern "C" int DevicePulse(float amplitude,int triggers,int haptic) {
         });
     }
     return played;
+}
+
+#import <mach/mach.h>
+extern "C" int64_t DeviceFootprint() {
+    task_vm_info_data_t vm = {};
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&vm, &count) != KERN_SUCCESS ||
+        count < TASK_VM_INFO_REV1_COUNT) return -1;
+    return (int64_t)vm.phys_footprint;
 }

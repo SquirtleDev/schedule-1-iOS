@@ -18,6 +18,8 @@ if [[ $# == 1 ]]; then
     touch "$testdir/TVGS/.resume"
 fi
 echo "$testdir"
+test -s "$world/preview/Assets/Plugins/LoadBridge.dll" || { echo "Stage patch-load.sh and stage-v8.py before running the preview" >&2; exit 1; }
+cp "$here"/{ControlEditor,LanMenu,LanSession,LanAuthenticator,WorldLoading,RoadDust,DeviceAgent,WorldForest}.cs "$world/preview/Assets/"
 cp "$here/DeviceMasks.cs" "$here/NewGameTest.cs" "$here/TouchProbe.cs" "$here/RackProbe.cs" "$world/preview/Assets/Editor/"
 cp "$here/WorldForwardCamera.cs" "$here/WorldTouchPad.cs" "$here/DeviceDashboard.cs" "$here/DeviceFeedback.cs" "$here/DeviceMenu.cs" "$here/DeviceSettings.cs" "$here/TutorialStart.cs" "$world/preview/Assets/"
 exec docker run --rm --memory=16g --memory-swap=16g --hostname unitybox --mac-address 02:42:ac:11:00:42 \

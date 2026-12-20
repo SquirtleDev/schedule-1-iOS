@@ -57,12 +57,15 @@ public sealed class DeviceFeedback : MonoBehaviour
     {
         if(Muted || (!DeviceSettings.Haptics && (!DeviceSettings.Triggers || triggers==0))) return;
         if(duration>=.1f) accentUntil=Time.unscaledTime+duration;
+        float gain=DeviceSettings.Strength*.01f;
+        strength=gain<=.7f ? strength*gain/.7f : Mathf.Lerp(strength,1,(gain-.7f)/.3f);
+        bool vibrate=DeviceSettings.Haptics && gain>0;
         bool nativePulse=false;
 #if UNITY_IOS && !UNITY_EDITOR
-        nativePulse=DevicePulse(strength,DeviceSettings.Triggers?triggers:0,DeviceSettings.Haptics?1:0)!=0;
+        nativePulse=DevicePulse(strength,DeviceSettings.Triggers?triggers:0,vibrate?1:0)!=0;
 #endif
-        if(!DeviceSettings.Haptics || nativePulse) return;
-        foreach(var pad in Gamepad.all) if(pad.native) pad.SetMotorSpeeds(strength*.65f,strength);
+        if(!vibrate || nativePulse) return;
+        foreach(var pad in Gamepad.all) if(pad.native) pad.SetMotorSpeeds(gain>=1?1:strength*.65f,strength);
         stop=Time.unscaledTime+duration;
     }
     void Motion(float now)
@@ -130,7 +133,12 @@ public sealed class DeviceFeedback : MonoBehaviour
         {
             if(car) car.onCollision-=Collision;
             ResetMotors();car=vehicle;stopped=false;running=false;nextBeat=lastSpeed=0;
-            if(car) car.onCollision+=Collision;
+            if(car)
+            {
+                car.onCollision+=Collision;
+                if(SceneManager.GetActiveScene().name=="Tutorial" && !car.GetComponent<RoadDust>())
+                    car.gameObject.AddComponent<RoadDust>();
+            }
         }
     }
     void Update()

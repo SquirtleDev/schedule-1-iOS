@@ -19,6 +19,7 @@ public sealed class DeviceDashboard : MonoBehaviour
     float pad=-1,phone=-1;
     System.Threading.Tasks.Task<string> sizes;
     static readonly string[][] notes={
+        new[]{"World loading","Temporary graphics profile and paced save loading.","Controls","First launch setup, pinch resizing and trash bag interaction.","Settings","Fog, phone rotation and vibration strength.","Touch","Hammer, punch, camera pad and a single Escape button.","Prologue","Warmer sun and matte sand."},
         new[]{"Menu","Updated character rendering and darkened the changelog. Overlays wait for the RV.","Touch","Quick taps use a single cursor.","Tilt","Hold an item with one finger and tilt with another."},
         new[]{"Escape","Tap X near Pause to go back or leave an interaction.","Haptics","Engine pulses respond to speed and throttle. Running adds light footsteps.","Menu character","Restore the body when the menu rig is hidden."},
         new[]{"Display","Full resolution by default, thermal scaling and adjustable view distance.","Controls","Separate crouch and jump, a larger layout editor and contextual Use.","Driving","Launch and impact feedback on supported controllers.","Menu","Battery, storage, release history and update indicator.","Rendering","Repaired shop and property sign materials."},
@@ -62,12 +63,12 @@ public sealed class DeviceDashboard : MonoBehaviour
     IEnumerator Verify()
     {
         var path=Path.Combine(Application.temporaryCachePath,"menu-"+Guid.NewGuid()+".json");
-        foreach(string value in new[]{"0.4.7.8",Application.version,"0.4.7.5",null})
+        foreach(string value in new[]{"0.4.7.9",Application.version,"0.4.7.5",null})
         {
             if(value!=null) File.WriteAllText(path,JsonUtility.ToJson(new Manifest{version=value}));
             else File.Delete(path);
             yield return Fetch(new Uri(path).AbsoluteUri);
-            if(update!=(value=="0.4.7.8"?"Update v0.4.7.8 available":null))
+            if(update!=(value=="0.4.7.9"?"Update v0.4.7.9 available":null))
                 throw new Exception("Update pill mismatch "+value+" local "+Application.version);
             Debug.Log("VERSION "+(value??"offline")+" local "+Application.version+" "+(update??"hidden"));
         }
@@ -88,14 +89,17 @@ public sealed class DeviceDashboard : MonoBehaviour
     {
         if(!DeviceMenu.Home)
         {
-            if(entered){StopAllCoroutines();entered=false;update=null;if(header)Destroy(header);}
+            if(entered && (WorldLoading.Active || UnityEngine.SceneManagement.SceneManager.GetActiveScene().name!="Menu"))
+            {StopAllCoroutines();entered=false;update=null;if(header)Destroy(header);}
             return;
         }
         if(!entered)
         {
             entered=true;
             header=new Texture2D(2,2,TextureFormat.RGBA32,false);
-            header.LoadImage(Resources.Load<TextAsset>("DeviceUI/Header8").bytes,true);
+            var sheet=Resources.Load<TextAsset>("DeviceUI/Header8");
+            header.LoadImage(sheet.bytes,true);
+            Resources.UnloadAsset(sheet);
             string root=Path.Combine(Application.persistentDataPath,"Saves");
             sizes=System.Threading.Tasks.Task.Run(()=>Measure(root));
             sample=0;
@@ -132,7 +136,7 @@ public sealed class DeviceDashboard : MonoBehaviour
     }
     void OnGUI()
     {
-        if(!entered || !DeviceMenu.Home || DeviceSettings.Open) return;
+        if(LanMenu.Modal || !entered || !DeviceMenu.Home || DeviceSettings.Open) return;
         if(text==null) text=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleLeft,wordWrap=false,padding=new RectOffset()};
         var m=GUI.matrix;
         var a=Screen.safeArea;

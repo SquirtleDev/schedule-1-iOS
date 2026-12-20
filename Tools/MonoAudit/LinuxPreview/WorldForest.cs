@@ -43,14 +43,15 @@ public sealed class WorldForest : MonoBehaviour
             batches[i]=new Batch { source=data };
         }
         var file=Resources.Load<TextAsset>("instancing/PineTransforms");
-        if (!file || file.bytes.Length!=2604*32) throw new InvalidDataException("Pine transforms");
+        var bytes=file ? file.bytes : null;
+        if (bytes==null || bytes.Length!=2604*32) throw new InvalidDataException("Pine transforms");
         positions=new Vector3[2604];
         billboardBounds=new Bounds[positions.Length];
         var bounds=batches[2].source.Mesh.bounds;
         float diameter=2*(bounds.extents.magnitude+bounds.center.magnitude);
         distant=new Matrix4x4[positions.Length];
         transforms=new Matrix4x4[positions.Length];
-        using(var reader=new BinaryReader(new MemoryStream(file.bytes)))
+        using(var reader=new BinaryReader(new MemoryStream(bytes)))
         for(int i=0;i<positions.Length;i++)
         {
             positions[i]=new Vector3(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
